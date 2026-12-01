@@ -118,5 +118,5 @@ Known-answer vectors above (Rust and WASM, both must produce them); symmetry and
 1. **Digit count and grouping:** 32 digits in groups of 4 as above (about 106 bits). Anyone wanting more must raise the count in a new version label.
 2. **Key bytes:** the application confirms that its own-key bytes and the bytes served to contacts are identical (section 2.1).
 3. **Where the app keeps pins:** per viewer, as an opaque string; clearing storage resets all contacts to "first".
-4. **Review:** an independent reviewer should read sections 3 and 4 and the vectors before any production reliance. The construction is deliberately plain (SHA-256 with domain separation and length prefixes), but it is still a new format.
+4. **Review:** reviewed only by AI agents; a human reviewer reading sections 3 and 4 and the vectors is welcome but not a gate. The construction is deliberately plain (SHA-256 with domain separation and length prefixes), but it is still a new format.
 5. **Effort after approval:** about 2 to 3 days for the Rust crate, the WASM exports, the tests and the Node smoke test.

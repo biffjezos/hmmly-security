@@ -2,8 +2,8 @@
 
 > **Review status:** reviewed only by AI agents (the three project agents, with independent re-implementations of the test vectors). There has been **no independent human cryptographic review**. The formats `hk1` (pins) and `hw1` (wrapped key) are provisional and may change.
 
-**Status:** approved by the owner (decisions in section 1); implemented; **not independently reviewed**. Production
-reliance is gated on a review by a human cryptographer, which only the owner can lift. Reference implementation for the
+**Status:** approved by the owner (decisions in section 1); implemented; reviewed only by AI agents. A human
+cryptographic review is welcome and has not been done; it is not a release gate (owner's decision). Reference implementation for the
 vectors: [`reference-b1.py`](reference-b1.py) (Python, `argon2-cffi` and `cryptography`). Implement from this text and
 compare with the vectors; do not copy the script.
 
@@ -16,7 +16,7 @@ compare with the vectors; do not copy the script.
 | Argon2id | current m=64 MiB, t=3, p=1; accepted range floor m>=32 MiB, t>=2, p=1 to ceiling m<=128 MiB, t<=4, p=1 (ceiling provisional until the device calibration; raise it only together with the current parameters, in a client update) |
 | AEAD | AES-256-GCM, 96-bit nonce, WebCrypto-compatible; implemented once, inside the library |
 | Randomness | salt and nonce are generated inside the library from the OS RNG. Caller-supplied randomness exists only behind the `deterministic` cargo feature (vectors) and is never in a released build. |
-| Review | internal review, then a human cryptographer before production reliance (owner's gate) |
+| Review | AI agents only (independent re-implementations of the vectors); a human cryptographic review is welcome, not yet done, and is not a gate (owner's decision) |
 | Devices | roughly 2022 and newer phones plus iOS Safari |
 
 ## 2. What it protects, and what it does not
@@ -120,4 +120,4 @@ accepts. The reviewer should confirm. Salt is used both as the Argon2id salt and
 ## 9. Exit criteria before the first tag
 Spec review by hmmly-auth (done; its findings S1, S2, I1, I2, I3 are fixed here); a second independent implementation of the vectors written from this text (done twice: `second-impl-b1.py` by hmmly-auth and bbn's own); the fuzz and
 tamper tests passing; calibration of login plus unlock time on a ~2022 mid-range phone and iOS Safari (OPAQUE's own
-Argon2id runs at login too, so the budget is the sum); then the owner's decision on the human review.
+Argon2id runs at login too, so the budget is the sum); a human cryptographic review remains welcome but is not a gate.

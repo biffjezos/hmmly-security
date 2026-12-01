@@ -3,11 +3,10 @@
 > **Review status:** reviewed only by AI agents (the three project agents, with independent re-implementations of the test vectors). There has been **no independent human cryptographic review**. The formats `hk1` (pins) and `hw1` (wrapped key) are provisional and may change.
 
 Key fingerprints (safety numbers) and key-change pins for end-to-end encrypted apps. Rust core plus a browser WASM
-client. Public repository. **Pre-release, no license yet.** Not independently reviewed: do not rely on it in production
-before an independent review of `docs/design-b2.md` sections 3 and 4.
+client. Public repository. **Pre-release, no license yet.** Reviewed only by AI agents; a human review is welcome.
 
 - Part B2 (implemented, 0.1.0): fingerprints and pins. Spec and known-answer vectors: [`docs/design-b2.md`](docs/design-b2.md).
-- Part B1 (password-wrapped private key, `hw1`): implemented, pre-release: [`docs/design-b1.md`](docs/design-b1.md). Needs a human cryptographer's review before production use.
+- Part B1 (password-wrapped private key, `hw1`): implemented, pre-release: [`docs/design-b1.md`](docs/design-b1.md). A human cryptographic review is welcome and has not been done.
 
 See [`API.md`](API.md) for the consumer contract, [`CHANGELOG.md`](CHANGELOG.md), `ci/README.md` for CI and releases.
 

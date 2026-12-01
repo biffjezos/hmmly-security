@@ -16,7 +16,7 @@ Errors are thrown as the exact strings `EMPTY_ACCOUNT`, `EMPTY_KEY`, `BAD_PIN`, 
 application validates key format and stores pins (opaque strings, per viewer). Semantics, limits and vectors:
 `docs/design-b2.md`.
 
-## B1: wrapped private key (pre-release, not independently reviewed; see `docs/design-b1.md`)
+## B1: wrapped private key (pre-release, reviewed only by AI agents; see `docs/design-b1.md`)
 - `wrap_private_key(privateKey: Uint8Array, password: Uint8Array, exportKey: Uint8Array /*64*/, account: string) -> string` — returns an `hw1:` blob. Salt and nonce are generated inside; there is no way to supply them.
 - Passwords are used byte for byte: normalize them (e.g. NFC) in the application, identically for OPAQUE and here.
 - `unwrap_private_key(blob, password, exportKey, account) -> Uint8Array` — PKCS#8 bytes. Parameter limits are checked before any work.

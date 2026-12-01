@@ -20,6 +20,12 @@ if [ "$have" != "$want" ]; then
   exit 1
 fi
 
+# The caller-supplied-randomness API must never be in a released build.
+if cargo tree --locked -p hmmly-keys-wasm --target wasm32-unknown-unknown -e features 2>/dev/null | grep -q 'deterministic'; then
+  echo "feature 'deterministic' is enabled in the wasm build: refusing" >&2
+  exit 1
+fi
+
 # Make the output independent of where it is built: no absolute path of this checkout, of cargo's
 # home (registry sources) or of rustup's home ends up in the file. The `/rustc/<commit>/` paths are
 # already fixed by the toolchain pinned in rust-toolchain.toml.

@@ -3,6 +3,8 @@
 //! Pure functions over bytes and strings: no storage, no randomness, no I/O. Applications keep the pin strings.
 #![forbid(unsafe_code)]
 
+pub mod wrap;
+
 use sha2::{Digest, Sha256};
 use std::fmt;
 

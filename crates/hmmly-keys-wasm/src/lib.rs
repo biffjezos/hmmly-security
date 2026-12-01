@@ -57,3 +57,34 @@ pub fn accept_key_change(viewer: &str, contact: &str, key: &[u8]) -> Result<Stri
 pub fn mark_key_verified(stored: &str, viewer: &str, contact: &str, key: &[u8]) -> Result<String, JsValue> {
     hmmly_keys_core::mark_verified(stored, viewer, contact, key).map_err(thrown)
 }
+
+fn thrown_wrap(error: hmmly_keys_core::wrap::Error) -> JsValue {
+    JsValue::from_str(error.code())
+}
+
+/// Wrap a private key (PKCS#8 bytes) with the password (UTF-8 bytes) and the 64-byte OPAQUE export key, bound to
+/// `account`. Salt and nonce are generated inside from the OS RNG. Returns the blob string (`hw1:` + base64).
+/// Throws `EMPTY_ACCOUNT`, `EMPTY_PASSWORD`, `EMPTY_KEY`, `KEY_TOO_LARGE`, `BAD_EXPORT_KEY` or `RNG_FAILED`.
+#[wasm_bindgen]
+pub fn wrap_private_key(
+    private_key: &[u8],
+    password: &[u8],
+    export_key: &[u8],
+    account: &str,
+) -> Result<String, JsValue> {
+    hmmly_keys_core::wrap::wrap(private_key, password, export_key, account).map_err(thrown_wrap)
+}
+
+/// Unwrap a blob. Throws `BAD_BLOB`, `PARAMS_BELOW_MINIMUM` or `PARAMS_ABOVE_MAXIMUM` (before any key derivation),
+/// the input errors above, or `DECRYPT_FAILED` for a wrong password, export key or account or an altered blob.
+#[wasm_bindgen]
+pub fn unwrap_private_key(blob: &str, password: &[u8], export_key: &[u8], account: &str) -> Result<Vec<u8>, JsValue> {
+    hmmly_keys_core::wrap::unwrap(blob, password, export_key, account).map(|key| key.to_vec()).map_err(thrown_wrap)
+}
+
+/// Whether a valid blob uses weaker parameters than the current ones and should be re-wrapped at the next login.
+/// Throws the same blob errors as `unwrap_private_key`.
+#[wasm_bindgen]
+pub fn blob_needs_rewrap(blob: &str) -> Result<bool, JsValue> {
+    hmmly_keys_core::wrap::needs_rewrap(blob).map_err(thrown_wrap)
+}

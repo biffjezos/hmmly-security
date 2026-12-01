@@ -1,4 +1,4 @@
-# hmmly-keys API (0.1.0, B2)
+# hmmly-keys API (0.2.0-pre: B2 and B1)
 
 Consumers pin a git tag, vendor the release files (`hmmly_keys_wasm_bg.wasm`, `hmmly_keys_wasm.js`, `.d.ts`), check
 `SHA256SUMS`/`SRI`, and may rebuild with `scripts/verify-release.sh`. No inline script, no eval; needs `wasm-unsafe-eval`.
@@ -13,3 +13,12 @@ Errors are thrown as the exact strings `EMPTY_ACCOUNT`, `EMPTY_KEY`, `BAD_PIN`, 
 (65-byte `0x04`-prefixed P-256 point for bbn), identical on both sides; account ids are stable, non-empty UTF-8. The
 application validates key format and stores pins (opaque strings, per viewer). Semantics, limits and vectors:
 `docs/design-b2.md`.
+
+## B1: wrapped private key (pre-release, not independently reviewed; see `docs/design-b1.md`)
+- `wrap_private_key(privateKey: Uint8Array, password: Uint8Array, exportKey: Uint8Array /*64*/, account: string) -> string` — returns an `hw1:` blob. Salt and nonce are generated inside; there is no way to supply them.
+- `unwrap_private_key(blob, password, exportKey, account) -> Uint8Array` — PKCS#8 bytes. Parameter limits are checked before any work.
+- `blob_needs_rewrap(blob) -> boolean` — re-wrap at the next login when true.
+
+Errors (exact strings): `EMPTY_ACCOUNT`, `EMPTY_PASSWORD`, `EMPTY_KEY`, `KEY_TOO_LARGE`, `BAD_EXPORT_KEY`, `BAD_BLOB`,
+`PARAMS_BELOW_MINIMUM`, `PARAMS_ABOVE_MAXIMUM`, `DECRYPT_FAILED`, `RNG_FAILED`. The application must make the new blob and
+the new OPAQUE record one atomic update on a password change (design-b1.md section 6).

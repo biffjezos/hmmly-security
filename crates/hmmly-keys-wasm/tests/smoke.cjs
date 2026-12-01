@@ -43,4 +43,55 @@ throwsCode(() => wasm.mark_key_verified('garbage', 'alice-id', 'bob-id', keyB), 
 throwsCode(() => wasm.observe_key('hk1:zz:u', 'alice-id', 'bob-id', keyB), 'BAD_PIN');
 throwsCode(() => wasm.observe_key(null, 'alice-id', 'bob-id', new Uint8Array()), 'EMPTY_KEY');
 
+// ---- B1: password-wrapped private key (docs/design-b1.md) ----
+const pkcs8 = range(1, 138);
+const exportKey = range(0, 63);
+const pw = enc.encode('correct horse battery staple');
+const W2 = 'hw1:AQAAgAAAAAACAAAAARAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKisVR3ZKFp8cmwVVlbm2xLN6xpCAzDH96fK5biwpXJ3Pw2bwPwAY3HgmVfzLo8jFLBdSzEbqx6SrX0GkVPhon4vr78/W5z/g58IfZEOSTZ89mEVvTvnWvp3INR/UVjNwPJUxe1A8PCFYF4q6vIV9lVAm1u8GR8TCDGJcAXPejs5jkd5SsYknV+MVQOGRn123bwUxwMZ9WXjp6ZWD';
+const W6 = 'hw1:AQAAgAAAAAACAAAAARAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKisBmxMhsLSi3joLIdto+FbKxNf2s+C5eRb+fmAgmQ6mEaQylTgMPmWeMobqNSDnG4pYmc5V63UAEQxpPHfFpQe5vmZJNPr9+9CRiDtA/4kG2lSAQneTTyf2F42M+RzmcAZU95z4HnlypxTlUSyuFVfwZa2Y6grsfpjlw1tBb8uVirn0yy2fF3X1ris+gM1Uy4FVJYOjVc+NUtLz';
+
+for (const name of ['wrap_private_key', 'unwrap_private_key', 'blob_needs_rewrap']) {
+  assert.equal(typeof wasm[name], 'function', `missing export ${name}`);
+}
+// Known-answer blobs made by the Python reference open through the real WASM.
+assert.deepEqual(wasm.unwrap_private_key(W2, pw, exportKey, 'alice-id'), pkcs8);
+assert.deepEqual(wasm.unwrap_private_key(W6, enc.encode('pässwörd-日本'), exportKey, 'zoë-ü'), pkcs8);
+assert.equal(wasm.blob_needs_rewrap(W2), true);
+throwsCode(() => wasm.unwrap_private_key(W2, pw, exportKey, 'bob-id'), 'DECRYPT_FAILED');
+throwsCode(() => wasm.unwrap_private_key(W2, enc.encode('wrong'), exportKey, 'alice-id'), 'DECRYPT_FAILED');
+throwsCode(() => wasm.unwrap_private_key('hw1:AAAA', pw, exportKey, 'alice-id'), 'BAD_BLOB');
+throwsCode(() => wasm.unwrap_private_key('nonsense', pw, exportKey, 'alice-id'), 'BAD_BLOB');
+
+// Random wrap: round trip, fresh salt/nonce each time, current parameters.
+const t0 = Date.now();
+const a = wasm.wrap_private_key(pkcs8, pw, exportKey, 'alice-id');
+const b = wasm.wrap_private_key(pkcs8, pw, exportKey, 'alice-id');
+assert.notEqual(a, b);
+assert.deepEqual(wasm.unwrap_private_key(a, pw, exportKey, 'alice-id'), pkcs8);
+assert.equal(wasm.blob_needs_rewrap(a), false);
+console.log(`wrap x2 + unwrap: ${Date.now() - t0} ms (64 MiB Argon2id, Node)`);
+throwsCode(() => wasm.wrap_private_key(pkcs8, pw, exportKey.slice(1), 'alice-id'), 'BAD_EXPORT_KEY');
+throwsCode(() => wasm.wrap_private_key(new Uint8Array(), pw, exportKey, 'alice-id'), 'EMPTY_KEY');
+throwsCode(() => wasm.wrap_private_key(pkcs8, new Uint8Array(), exportKey, 'alice-id'), 'EMPTY_PASSWORD');
+throwsCode(() => wasm.wrap_private_key(pkcs8, pw, exportKey, ''), 'EMPTY_ACCOUNT');
+
+// Independent cross-check of HKDF-SHA256 and AES-256-GCM against the platform's WebCrypto, using the Argon2id
+// output of the Python reference for W2 (Node has no Argon2): derive the wrap key and decrypt the blob.
+(async () => {
+  const argonOut = Buffer.from('589d1c20e71e4a8265786398d4cbcebdc8939a2ef802d5709d6ff9b3283c78e9', 'hex');
+  const raw = Buffer.from(W2.slice(4), 'base64');
+  const salt = raw.subarray(13, 29), nonce = raw.subarray(29, 41), ct = raw.subarray(41), header = raw.subarray(0, 29);
+  const lp = (x) => Buffer.concat([Buffer.from(new Uint8Array(new Uint32Array([x.length]).buffer).reverse()), Buffer.from(x)]);
+  const label = Buffer.from('hmmly-keys/wrap/v1');
+  const ikm = Buffer.concat([lp(argonOut), lp(exportKey)]);
+  const base = await crypto.subtle.importKey('raw', ikm, 'HKDF', false, ['deriveKey']);
+  const key = await crypto.subtle.deriveKey(
+    { name: 'HKDF', hash: 'SHA-256', salt, info: Buffer.concat([lp(label), lp(Buffer.from('alice-id'))]) },
+    base, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
+  const aad = Buffer.concat([lp(label), lp(Buffer.from('pkcs8')), lp(Buffer.from('alice-id')), header]);
+  const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: nonce, additionalData: aad }, key, ct);
+  assert.deepEqual(new Uint8Array(plain), pkcs8);
+  console.log('wasm smoke test (B1 WebCrypto cross-check): ok');
+})().catch((e) => { console.error(e); process.exit(1); });
+
 console.log('wasm smoke test: ok');

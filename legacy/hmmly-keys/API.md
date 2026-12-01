@@ -16,6 +16,7 @@ application validates key format and stores pins (opaque strings, per viewer). S
 
 ## B1: wrapped private key (pre-release, not independently reviewed; see `docs/design-b1.md`)
 - `wrap_private_key(privateKey: Uint8Array, password: Uint8Array, exportKey: Uint8Array /*64*/, account: string) -> string` — returns an `hw1:` blob. Salt and nonce are generated inside; there is no way to supply them.
+- Passwords are used byte for byte: normalize them (e.g. NFC) in the application, identically for OPAQUE and here.
 - `unwrap_private_key(blob, password, exportKey, account) -> Uint8Array` — PKCS#8 bytes. Parameter limits are checked before any work.
 - `blob_needs_rewrap(blob) -> boolean` — re-wrap at the next login when true.
 

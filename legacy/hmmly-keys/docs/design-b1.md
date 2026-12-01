@@ -27,7 +27,9 @@ zeroizes its own intermediates on a best-effort basis and promises nothing more.
 ## 3. Primitives and notation
 `lp(x)` = `len(x)` as 4-byte big-endian followed by `x`. Strings are UTF-8 as given (no normalization). Inputs:
 - `private_key`: 1 to 16384 bytes (PKCS#8 for P-256 is about 138);
-- `password`: non-empty bytes, exactly as typed (UTF-8 from the application);
+- `password`: non-empty bytes, hashed exactly as given. **The caller normalizes** (for example Unicode NFC, once, the same way
+  for OPAQUE and for this library): the same typed password can reach the application as NFC on one device and NFD on
+  another, which would make the blob undecryptable (`DECRYPT_FAILED`);
 - `export_key`: exactly 64 bytes (the OPAQUE export key);
 - `account`: non-empty UTF-8, stable and never reassigned (same rule as B2).
 

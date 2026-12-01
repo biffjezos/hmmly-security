@@ -48,6 +48,8 @@ const pkcs8 = range(1, 138);
 const exportKey = range(0, 63);
 const pw = enc.encode('correct horse battery staple');
 const W2 = 'hw1:AQAAgAAAAAACAAAAARAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKisVR3ZKFp8cmwVVlbm2xLN6xpCAzDH96fK5biwpXJ3Pw2bwPwAY3HgmVfzLo8jFLBdSzEbqx6SrX0GkVPhon4vr78/W5z/g58IfZEOSTZ89mEVvTvnWvp3INR/UVjNwPJUxe1A8PCFYF4q6vIV9lVAm1u8GR8TCDGJcAXPejs5jkd5SsYknV+MVQOGRn123bwUxwMZ9WXjp6ZWD';
+const W1 = 'hw1:AQABAAAAAAADAAAAARAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKitRdDcMLn1kZKdaQZGJynTqGfPNJR0MRN5Q0vucd/GzWvUYDXtBhRuJDejjst3fWk2I4pCx8VAHhi186vW7KQchWnCYOiPc5//wpNbHjGNy3EU1ySPviTRc6cPuwXoK6nD2qbxfYC7XtXMVFIhroec/XaD9SK0fBqXNqrbVpgYM6cw14HdhzcPZKDx7d8Dm9G61LHrYHHhBuJzW';
+const W7 = 'hw1:AQACAAAAAAADAAAAARAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKitnrSnPhVy6X2LZnsHc5CPVWrnIMqI+4EhdLcFOiZvktO64xpNz/IEUqkTa/iFQs1zyuKb+4s1ovhmoZdqVpnZZg8r1BesyKjB+sumXWr5NTr9dnS/XM2BJqtBkfgzwdctuX3GxRowfrZ/S4A6JPX4RxPuD28TcwpEkSEBa+MKTsPN0KD0FDUx8Lmg2eGWOGbeDnQqz8IZWKGmW';
 const W6 = 'hw1:AQAAgAAAAAACAAAAARAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKisBmxMhsLSi3joLIdto+FbKxNf2s+C5eRb+fmAgmQ6mEaQylTgMPmWeMobqNSDnG4pYmc5V63UAEQxpPHfFpQe5vmZJNPr9+9CRiDtA/4kG2lSAQneTTyf2F42M+RzmcAZU95z4HnlypxTlUSyuFVfwZa2Y6grsfpjlw1tBb8uVirn0yy2fF3X1ris+gM1Uy4FVJYOjVc+NUtLz';
 
 for (const name of ['wrap_private_key', 'unwrap_private_key', 'blob_needs_rewrap']) {
@@ -57,6 +59,9 @@ for (const name of ['wrap_private_key', 'unwrap_private_key', 'blob_needs_rewrap
 assert.deepEqual(wasm.unwrap_private_key(W2, pw, exportKey, 'alice-id'), pkcs8);
 assert.deepEqual(wasm.unwrap_private_key(W6, enc.encode('pässwörd-日本'), exportKey, 'zoë-ü'), pkcs8);
 assert.equal(wasm.blob_needs_rewrap(W2), true);
+assert.equal(wasm.blob_needs_rewrap(W1), true); // 64 MiB, t=3: below the current 128 MiB
+assert.equal(wasm.blob_needs_rewrap(W7), false);
+assert.deepEqual(wasm.unwrap_private_key(W7, pw, exportKey, 'alice-id'), pkcs8);
 throwsCode(() => wasm.unwrap_private_key(W2, pw, exportKey, 'bob-id'), 'DECRYPT_FAILED');
 throwsCode(() => wasm.unwrap_private_key(W2, enc.encode('wrong'), exportKey, 'alice-id'), 'DECRYPT_FAILED');
 throwsCode(() => wasm.unwrap_private_key('hw1:AAAA', pw, exportKey, 'alice-id'), 'BAD_BLOB');
@@ -69,7 +74,7 @@ const b = wasm.wrap_private_key(pkcs8, pw, exportKey, 'alice-id');
 assert.notEqual(a, b);
 assert.deepEqual(wasm.unwrap_private_key(a, pw, exportKey, 'alice-id'), pkcs8);
 assert.equal(wasm.blob_needs_rewrap(a), false);
-console.log(`wrap x2 + unwrap: ${Date.now() - t0} ms (64 MiB Argon2id, Node)`);
+console.log(`wrap x2 + unwrap: ${Date.now() - t0} ms (128 MiB Argon2id, Node)`);
 throwsCode(() => wasm.wrap_private_key(pkcs8, pw, exportKey.slice(1), 'alice-id'), 'BAD_EXPORT_KEY');
 throwsCode(() => wasm.wrap_private_key(new Uint8Array(), pw, exportKey, 'alice-id'), 'EMPTY_KEY');
 throwsCode(() => wasm.wrap_private_key(pkcs8, new Uint8Array(), exportKey, 'alice-id'), 'EMPTY_PASSWORD');

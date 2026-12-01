@@ -1,4 +1,4 @@
-# hmmly-keys API (0.2.0-pre: B2 and B1)
+# hmmly-keys API (0.3.0-pre: B2 and B1)
 
 > **Review status:** reviewed only by AI agents (the three project agents, with independent re-implementations of the test vectors). There has been **no independent human cryptographic review**. The formats `hk1` (pins) and `hw1` (wrapped key) are provisional and may change.
 

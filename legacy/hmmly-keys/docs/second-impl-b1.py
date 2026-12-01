@@ -9,7 +9,7 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.exceptions import InvalidTag
 
 LABEL = b"hmmly-keys/wrap/v1"; PURPOSE = b"pkcs8"
-FLOOR = dict(m=32768, t=2, p=1); CEILING = dict(m=131072, t=4, p=1)
+FLOOR = dict(m=32768, t=2, p=1); CEILING = dict(m=262144, t=6, p=1)
 
 
 def lp(x): return struct.pack(">I", len(x)) + x

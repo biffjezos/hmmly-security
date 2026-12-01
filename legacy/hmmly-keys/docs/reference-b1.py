@@ -15,7 +15,7 @@ from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 LABEL = b"hmmly-keys/wrap/v1"
 PURPOSE = b"pkcs8"
 PREFIX = "hw1:"
-FLOOR, CEILING = (32768, 2, 1), (131072, 4, 1)
+FLOOR, CEILING = (32768, 2, 1), (262144, 6, 1)
 
 
 def lp(x: bytes) -> bytes:
@@ -38,11 +38,12 @@ if __name__ == "__main__":
     salt, nonce = bytes(range(16, 32)), bytes(range(32, 44))
     pw, acct = "correct horse battery staple".encode(), "alice-id"
     for name, params, args in [
-        ("W1 current params", (65536, 3, 1), (pkcs8, pw, export_key, acct)),
+        ("W1 64 MiB, t=3 (previous current)", (65536, 3, 1), (pkcs8, pw, export_key, acct)),
         ("W2 floor params", (32768, 2, 1), (pkcs8, pw, export_key, acct)),
         ("W3 other account", (32768, 2, 1), (pkcs8, pw, export_key, "bob-id")),
         ("W4 other password", (32768, 2, 1), (pkcs8, b"another password", export_key, acct)),
         ("W5 other export key", (32768, 2, 1), (pkcs8, pw, bytes(range(1, 65)), acct)),
+        ("W7 current params 128 MiB, t=3", (131072, 3, 1), (pkcs8, pw, export_key, acct)),
         ("W6 unicode password and account", (32768, 2, 1), (pkcs8, "pässwörd-日本".encode(), export_key, "zoë-ü")),
     ]:
         print(name, wrap(*args, params, salt, nonce))

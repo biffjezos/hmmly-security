@@ -23,10 +23,17 @@ const W3: &str = "hw1:AQAAgAAAAAACAAAAARAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKisKNN
 const W4: &str = "hw1:AQAAgAAAAAACAAAAARAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKitKRqq9vpPbfRhbrRAOHnqt+8DzJe/OL0Chir9bLdfnagcQiMbSrdm2OUJ1Ded10IpQgklbRC74Ot4AsppwTJgkrR9aZ1JRpUBBrz4ux6rNhOf5zQQuyTFGt3EJG8oPX8Wl3WBzWaFHHf7PuGcKlyfLwAe6h9yvC4jeO8Mf+kA6L7/vFKuxpc7XzZA64ISIl3aP4Md4aSw6ZkvR";
 const W5: &str = "hw1:AQAAgAAAAAACAAAAARAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKiuUTX79FWGseaSZyGtLm90+1OKPVltY+i7er/cebLIi/9Z0sgeTm6hqP2L3fXZvSmhwZMZ+dCl+L+z9vJt2OuoUdD65iO8Bkcis2adV9lwp/qG+5yQyHTxyK+VLJgH7x/gtAYjO/ipIn+jwhT/t2jxyUQLpXvFGnz8MLAsiiFmjrgo+Rkz3Ow501N39X8MdFwN0tn8iVDNzn/B1";
 const W6: &str = "hw1:AQAAgAAAAAACAAAAARAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKisBmxMhsLSi3joLIdto+FbKxNf2s+C5eRb+fmAgmQ6mEaQylTgMPmWeMobqNSDnG4pYmc5V63UAEQxpPHfFpQe5vmZJNPr9+9CRiDtA/4kG2lSAQneTTyf2F42M+RzmcAZU95z4HnlypxTlUSyuFVfwZa2Y6grsfpjlw1tBb8uVirn0yy2fF3X1ris+gM1Uy4FVJYOjVc+NUtLz";
+const W7: &str = "hw1:AQACAAAAAAADAAAAARAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKitnrSnPhVy6X2LZnsHc5CPVWrnIMqI+4EhdLcFOiZvktO64xpNz/IEUqkTa/iFQs1zyuKb+4s1ovhmoZdqVpnZZg8r1BesyKjB+sumXWr5NTr9dnS/XM2BJqtBkfgzwdctuX3GxRowfrZ/S4A6JPX4RxPuD28TcwpEkSEBa+MKTsPN0KD0FDUx8Lmg2eGWOGbeDnQqz8IZWKGmW";
 
 #[test]
 fn known_answer_vectors() {
-    assert_eq!(wrap_with(&pkcs8(), PW, &export_key(), "alice-id", CURRENT, salt(), nonce()).unwrap(), W1, "W1");
+    assert_eq!(
+        wrap_with(&pkcs8(), PW, &export_key(), "alice-id", Params { m: 65_536, t: 3, p: 1 }, salt(), nonce()).unwrap(),
+        W1,
+        "W1"
+    );
+    assert_eq!(wrap_with(&pkcs8(), PW, &export_key(), "alice-id", CURRENT, salt(), nonce()).unwrap(), W7, "W7");
+    assert_eq!(unwrap(W7, PW, &export_key(), "alice-id").unwrap().as_slice(), pkcs8().as_slice(), "W7 unwrap");
     assert_eq!(unwrap(W1, PW, &export_key(), "alice-id").unwrap().as_slice(), pkcs8().as_slice(), "W1 unwrap");
     assert_eq!(wrap_with(&pkcs8(), PW, &export_key(), "alice-id", FLOOR, salt(), nonce()).unwrap(), W2, "W2");
     assert_eq!(unwrap(W2, PW, &export_key(), "alice-id").unwrap().as_slice(), pkcs8().as_slice(), "W2 unwrap");
@@ -166,8 +173,10 @@ fn account_and_password_are_bounded() {
 
 #[test]
 fn needs_rewrap_below_current() {
-    assert_eq!(needs_rewrap(W1), Ok(false));
+    // W1 (64 MiB, t=3) was the previous current setting and must now be re-wrapped.
+    assert_eq!(needs_rewrap(W1), Ok(true));
     assert_eq!(needs_rewrap(W2), Ok(true));
+    assert_eq!(needs_rewrap(W7), Ok(false));
 }
 
 #[test]

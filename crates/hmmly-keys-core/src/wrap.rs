@@ -46,11 +46,11 @@ pub struct Params {
 }
 
 /// The parameters new blobs are written with.
-pub const CURRENT: Params = Params { m: 65_536, t: 3, p: 1 };
+pub const CURRENT: Params = Params { m: 131_072, t: 3, p: 1 };
 /// The weakest parameters ever accepted (downgrade floor).
 pub const FLOOR: Params = Params { m: 32_768, t: 2, p: 1 };
 /// The strongest parameters accepted (resource-exhaustion ceiling).
-pub const CEILING: Params = Params { m: 131_072, t: 4, p: 1 };
+pub const CEILING: Params = Params { m: 262_144, t: 6, p: 1 };
 
 /// Errors with stable codes ([`Error::code`]). They never carry data.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -2,6 +2,9 @@
 
 > **Review status:** reviewed only by AI agents (the three project agents, with independent re-implementations of the test vectors). There has been **no independent human cryptographic review**. The formats `hk1` (pins) and `hw1` (wrapped key) are provisional and may change.
 
+## 0.3.0 (pre-release)
+- B1: current Argon2id parameters raised to m=128 MiB, t=3, p=1 (a review found 64 MiB low for an attacker holding the database and the server secrets). Accepted ceiling raised to m<=256 MiB, t<=6; floor unchanged. `blob_needs_rewrap` is now true for 0.2.0-written blobs (64 MiB). New vector W7; W1 is now a below-current vector. API unchanged.
+
 ## 0.2.0 (pre-release)
 - B1: `wrap_private_key`, `unwrap_private_key`, `blob_needs_rewrap` (`hw1` format: Argon2id + OPAQUE export key, HKDF-SHA256, AES-256-GCM).
   Review fixes (hmmly-auth): exact parameter/length rules in the spec, strings bounded before decoding, no fail-open key default, account/password bounds, provisional ceiling 128 MiB / t=4.

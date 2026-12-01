@@ -13,7 +13,7 @@ compare with the vectors; do not copy the script.
 |---|---|
 | Wrap key | Argon2id of the password **and** the OPAQUE export key (defence in depth) |
 | Recovery | None in v1, no server escrow ever. Password change re-wraps; reset loses the key (the app says so). The version byte allows a user-held recovery slot later. |
-| Argon2id | current m=64 MiB, t=3, p=1; accepted range floor m>=32 MiB, t>=2, p=1 to ceiling m<=128 MiB, t<=4, p=1 (ceiling provisional until the device calibration; raise it only together with the current parameters, in a client update) |
+| Argon2id | current m=128 MiB, t=3, p=1 (raised from 64 MiB in 0.3.0 after a review; memory is what limits GPU attackers); accepted range floor m>=32 MiB, t>=2, p=1 to ceiling m<=256 MiB, t<=6, p=1 (raise the ceiling only together with a client update) |
 | AEAD | AES-256-GCM, 96-bit nonce, WebCrypto-compatible; implemented once, inside the library |
 | Randomness | salt and nonce are generated inside the library from the OS RNG. Caller-supplied randomness exists only behind the `deterministic` cargo feature (vectors) and is never in a released build. |
 | Review | AI agents only (independent re-implementations of the vectors); a human cryptographic review is welcome, not yet done, and is not a gate (owner's decision) |
@@ -22,7 +22,7 @@ compare with the vectors; do not copy the script.
 ## 2. What it protects, and what it does not
 The server stores one opaque string per account. A database leak alone gives an attacker neither the password nor the
 OPAQUE server secret, so offline guessing is impossible. With the database **and** the server secrets the attacker still
-pays Argon2id (64 MiB, 3 passes) per guess. A weak password is still weak. A compromised device or delivered code is
+pays Argon2id (128 MiB, 3 passes) per guess. A weak password is still weak. A compromised device or delivered code is
 out of scope. JavaScript keeps copies of the password and of the returned PKCS#8 that Rust cannot wipe; the library
 zeroizes its own intermediates on a best-effort basis and promises nothing more.
 
@@ -66,12 +66,12 @@ parser is trivially strict. The blob holds nothing beyond version, parameters, s
 - **unwrap:** the blob string is at most 21,928 characters (`hw1:` plus the base64 of the longest valid blob), checked before any decoding, else `BAD_BLOB`. Base64 must be canonical (padding present, no whitespace, no non-zero trailing bits), else `BAD_BLOB`. The decoded length must be 58 to 16441 bytes (empty to 16384-byte plaintext), else `BAD_BLOB`; the version byte must be 1, else `BAD_BLOB`. Then **check parameters against floor and ceiling before any
   key derivation** (so a malicious server can neither downgrade nor exhaust memory), then derive and decrypt. A wrong
   password, export key, account, or any altered byte yields the single error `DECRYPT_FAILED`.
-- **needs_rewrap:** a valid blob with `m < 65536` or `t < 3`; the application re-wraps at the next login.
+- **needs_rewrap:** a valid blob with `m < 131072` or `t < 3`; the application re-wraps at the next login.
 - Errors carry stable codes only: `EMPTY_ACCOUNT`, `EMPTY_PASSWORD`, `EMPTY_KEY`, `KEY_TOO_LARGE`, `BAD_EXPORT_KEY`,
   `BAD_BLOB`, `PARAMS_BELOW_MINIMUM`, `PARAMS_ABOVE_MAXIMUM`, `DECRYPT_FAILED`, `RNG_FAILED`, `INPUT_TOO_LARGE`, `INTERNAL`
   (an internal step failed; never expected; the library never continues with a default key).
 - **Parameter checks, exactly:** `PARAMS_BELOW_MINIMUM` if `m < 32768` or `t < 2` or `p < 1` (so `p = 0`); otherwise
-  `PARAMS_ABOVE_MAXIMUM` if `m > 131072` or `t > 4` or `p > 1` (so `p >= 2`). The first matching rule wins.
+  `PARAMS_ABOVE_MAXIMUM` if `m > 262144` or `t > 6` or `p > 1` (so `p >= 2`). The first matching rule wins.
 - The floor is what is accepted forever: raising it later needs a client update.
 
 ## 6. Application requirements (not enforceable by the library)
@@ -95,22 +95,23 @@ The Argon2id output for W2 (password above, salt above, m=32768, t=2, p=1) is
 
 | Id | Parameters | Variation | Blob |
 |---|---|---|---|
-| W1 | m=65536, t=3, p=1 | as above | `hw1:AQABAAAAAAADAAAAARAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKitRdDcMLn1kZKdaQZGJynTqGfPNJR0MRN5Q0vucd/GzWvUYDXtBhRuJDejjst3fWk2I4pCx8VAHhi186vW7KQchWnCYOiPc5//wpNbHjGNy3EU1ySPviTRc6cPuwXoK6nD2qbxfYC7XtXMVFIhroec/XaD9SK0fBqXNqrbVpgYM6cw14HdhzcPZKDx7d8Dm9G61LHrYHHhBuJzW` |
+| W1 | m=65536, t=3, p=1 (previous current; now below current) | as above | `hw1:AQABAAAAAAADAAAAARAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKitRdDcMLn1kZKdaQZGJynTqGfPNJR0MRN5Q0vucd/GzWvUYDXtBhRuJDejjst3fWk2I4pCx8VAHhi186vW7KQchWnCYOiPc5//wpNbHjGNy3EU1ySPviTRc6cPuwXoK6nD2qbxfYC7XtXMVFIhroec/XaD9SK0fBqXNqrbVpgYM6cw14HdhzcPZKDx7d8Dm9G61LHrYHHhBuJzW` |
 | W2 | m=32768, t=2, p=1 | as above | `hw1:AQAAgAAAAAACAAAAARAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKisVR3ZKFp8cmwVVlbm2xLN6xpCAzDH96fK5biwpXJ3Pw2bwPwAY3HgmVfzLo8jFLBdSzEbqx6SrX0GkVPhon4vr78/W5z/g58IfZEOSTZ89mEVvTvnWvp3INR/UVjNwPJUxe1A8PCFYF4q6vIV9lVAm1u8GR8TCDGJcAXPejs5jkd5SsYknV+MVQOGRn123bwUxwMZ9WXjp6ZWD` |
 | W3 | m=32768, t=2, p=1 | account `bob-id` | `hw1:AQAAgAAAAAACAAAAARAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKisKNN1FINlIorDFpO+u9pGFoIpp2ob7h3gzVthpWYWeHJEjWjQwMMLkaeDwrMAAfS4y7QT65BqZ58iYqBdwcA0V+8mluo4LtJUJ7KkbbiGvo+1nBvq5dLjzkdfCI85Se1CTGa7bEmFuzAB+HxU+PW1bLFQjNKufFLnUtrtGOCH6H8IFzo83vpUXHk/zjxjnrDHAxM5jJknXR3hw` |
 | W4 | m=32768, t=2, p=1 | password `another password` | `hw1:AQAAgAAAAAACAAAAARAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKitKRqq9vpPbfRhbrRAOHnqt+8DzJe/OL0Chir9bLdfnagcQiMbSrdm2OUJ1Ded10IpQgklbRC74Ot4AsppwTJgkrR9aZ1JRpUBBrz4ux6rNhOf5zQQuyTFGt3EJG8oPX8Wl3WBzWaFHHf7PuGcKlyfLwAe6h9yvC4jeO8Mf+kA6L7/vFKuxpc7XzZA64ISIl3aP4Md4aSw6ZkvR` |
 | W5 | m=32768, t=2, p=1 | export key = bytes `1..=64` | `hw1:AQAAgAAAAAACAAAAARAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKiuUTX79FWGseaSZyGtLm90+1OKPVltY+i7er/cebLIi/9Z0sgeTm6hqP2L3fXZvSmhwZMZ+dCl+L+z9vJt2OuoUdD65iO8Bkcis2adV9lwp/qG+5yQyHTxyK+VLJgH7x/gtAYjO/ipIn+jwhT/t2jxyUQLpXvFGnz8MLAsiiFmjrgo+Rkz3Ow501N39X8MdFwN0tn8iVDNzn/B1` |
 | W6 | m=32768, t=2, p=1 | password `pässwörd-日本`, account `zoë-ü` | `hw1:AQAAgAAAAAACAAAAARAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKisBmxMhsLSi3joLIdto+FbKxNf2s+C5eRb+fmAgmQ6mEaQylTgMPmWeMobqNSDnG4pYmc5V63UAEQxpPHfFpQe5vmZJNPr9+9CRiDtA/4kG2lSAQneTTyf2F42M+RzmcAZU95z4HnlypxTlUSyuFVfwZa2Y6grsfpjlw1tBb8uVirn0yy2fF3X1ris+gM1Uy4FVJYOjVc+NUtLz` |
+| W7 | m=131072, t=3, p=1 (current, 128 MiB) | as above | `hw1:AQACAAAAAAADAAAAARAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKitnrSnPhVy6X2LZnsHc5CPVWrnIMqI+4EhdLcFOiZvktO64xpNz/IEUqkTa/iFQs1zyuKb+4s1ovhmoZdqVpnZZg8r1BesyKjB+sumXWr5NTr9dnS/XM2BJqtBkfgzwdctuX3GxRowfrZ/S4A6JPX4RxPuD28TcwpEkSEBa+MKTsPN0KD0FDUx8Lmg2eGWOGbeDnQqz8IZWKGmW` |
 
 Primitive known-answer tests in the test suite: Argon2id (RFC 9106 section 5.3), HKDF-SHA256 (RFC 5869 test case 1),
 AES-256-GCM (NIST test case 14), plus a cross-check of HKDF and AES-GCM against Node's WebCrypto (Argon2id is the one
 piece Node lacks, so that test takes the Argon2 output of W2 from the table above).
 
 Behaviour vectors: `unwrap(W2, ..., account="bob-id")` and `unwrap(W3, ..., account="alice-id")` give `DECRYPT_FAILED`
-(account binding). Flipping any single byte of the decoded blob makes `unwrap(W2)` fail. A blob with `p = 0` (or `m < 32768`, or `t < 2`) gives `PARAMS_BELOW_MINIMUM`; with `p = 2` (or `m > 131072`, or `t > 4`) gives
+(account binding). Flipping any single byte of the decoded blob makes `unwrap(W2)` fail. A blob with `p = 0` (or `m < 32768`, or `t < 2`) gives `PARAMS_BELOW_MINIMUM`; with `p = 2` (or `m > 262144`, or `t > 6`) gives
 `PARAMS_ABOVE_MAXIMUM`; both before any derivation. Length: a decoded blob of 57 or 16442 bytes (valid header, any filler) gives
 `BAD_BLOB`; 58 or 16441 bytes reach decryption and give `DECRYPT_FAILED`. A multi-megabyte string gives `BAD_BLOB` without being decoded. A version byte other than 1 gives `BAD_BLOB`.
-`needs_rewrap(W1)` is false, `needs_rewrap(W2)` is true.
+`needs_rewrap(W1)` and `needs_rewrap(W2)` are true (below the current parameters), `needs_rewrap(W7)` is false.
 
 ## 8. Notes for the reviewer
 AES-GCM is not key-committing. We believe that is not exploitable here: a ciphertext that opens under several candidate

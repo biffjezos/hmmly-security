@@ -132,6 +132,38 @@ fn downgrade_and_ceiling_are_refused_before_work() {
     }
 }
 
+/// A blob with valid header parameters and `n` decoded bytes in total (zero padding after the header).
+fn blob_of_len(n: usize) -> String {
+    use base64::Engine as _;
+    let mut raw = base64::engine::general_purpose::STANDARD.decode(&W2[4..]).unwrap();
+    raw.resize(n, 7);
+    format!("hw1:{}", base64::engine::general_purpose::STANDARD.encode(raw))
+}
+
+#[test]
+fn total_length_bounds_and_hostile_size() {
+    let ek = export_key();
+    for n in [57usize, 16_442] {
+        assert_eq!(unwrap(&blob_of_len(n), PW, &ek, "alice-id").unwrap_err(), Error::BadBlob, "{n}");
+    }
+    for n in [58usize, 16_441] {
+        assert_eq!(unwrap(&blob_of_len(n), PW, &ek, "alice-id").unwrap_err(), Error::DecryptFailed, "{n}");
+    }
+    // A multi-megabyte string is refused before it is decoded.
+    let huge = format!("hw1:{}", "A".repeat(8 * 1024 * 1024));
+    assert_eq!(unwrap(&huge, PW, &ek, "alice-id").unwrap_err(), Error::BadBlob);
+    assert_eq!(needs_rewrap(&huge).unwrap_err(), Error::BadBlob);
+}
+
+#[test]
+fn account_and_password_are_bounded() {
+    let ek = export_key();
+    let k = pkcs8();
+    assert_eq!(wrap(&k, PW, &ek, &"a".repeat(1025)).unwrap_err(), Error::InputTooLarge);
+    assert_eq!(wrap(&k, &vec![b'x'; 4097], &ek, "a").unwrap_err(), Error::InputTooLarge);
+    assert_eq!(unwrap(W2, PW, &ek, &"a".repeat(1025)).unwrap_err(), Error::InputTooLarge);
+}
+
 #[test]
 fn needs_rewrap_below_current() {
     assert_eq!(needs_rewrap(W1), Ok(false));
@@ -194,6 +226,8 @@ fn error_codes_are_stable() {
         (Error::ParamsAboveMaximum, "PARAMS_ABOVE_MAXIMUM"),
         (Error::DecryptFailed, "DECRYPT_FAILED"),
         (Error::RngFailed, "RNG_FAILED"),
+        (Error::InputTooLarge, "INPUT_TOO_LARGE"),
+        (Error::Internal, "INTERNAL"),
     ];
     for (e, c) in codes {
         assert_eq!(e.code(), c);

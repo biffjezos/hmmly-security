@@ -11,7 +11,7 @@ compare with the vectors; do not copy the script.
 |---|---|
 | Wrap key | Argon2id of the password **and** the OPAQUE export key (defence in depth) |
 | Recovery | None in v1, no server escrow ever. Password change re-wraps; reset loses the key (the app says so). The version byte allows a user-held recovery slot later. |
-| Argon2id | current m=64 MiB, t=3, p=1; accepted range floor m>=32 MiB, t>=2, p=1 to ceiling m<=256 MiB, t<=6, p=1 |
+| Argon2id | current m=64 MiB, t=3, p=1; accepted range floor m>=32 MiB, t>=2, p=1 to ceiling m<=128 MiB, t<=4, p=1 (ceiling provisional until the device calibration; raise it only together with the current parameters, in a client update) |
 | AEAD | AES-256-GCM, 96-bit nonce, WebCrypto-compatible; implemented once, inside the library |
 | Randomness | salt and nonce are generated inside the library from the OS RNG. Caller-supplied randomness exists only behind the `deterministic` cargo feature (vectors) and is never in a released build. |
 | Review | internal review, then a human cryptographer before production reliance (owner's gate) |
@@ -31,7 +31,7 @@ zeroizes its own intermediates on a best-effort basis and promises nothing more.
   for OPAQUE and for this library): the same typed password can reach the application as NFC on one device and NFD on
   another, which would make the blob undecryptable (`DECRYPT_FAILED`);
 - `export_key`: exactly 64 bytes (the OPAQUE export key);
-- `account`: non-empty UTF-8, stable and never reassigned (same rule as B2).
+- `account`: non-empty UTF-8 of at most 1024 bytes, stable and never reassigned (same rule as B2); the password is at most 4096 bytes (longer: `INPUT_TOO_LARGE`).
 
 **Argon2id** (RFC 9106, version 0x13): password, salt (16 bytes), memory `m` KiB, passes `t`, lanes `p`, 32 bytes out,
 no secret, no associated data.
@@ -61,12 +61,15 @@ parser is trivially strict. The blob holds nothing beyond version, parameters, s
 
 ## 5. Operations and checks
 - **wrap:** validate inputs, check parameters (current ones are used), refuse an all-zero salt or nonce, derive, encrypt, encode.
-- **unwrap:** decode (strict), check total length and version, **check parameters against floor and ceiling before any
+- **unwrap:** the blob string is at most 21,928 characters (`hw1:` plus the base64 of the longest valid blob), checked before any decoding, else `BAD_BLOB`. Base64 must be canonical (padding present, no whitespace, no non-zero trailing bits), else `BAD_BLOB`. The decoded length must be 58 to 16441 bytes (empty to 16384-byte plaintext), else `BAD_BLOB`; the version byte must be 1, else `BAD_BLOB`. Then **check parameters against floor and ceiling before any
   key derivation** (so a malicious server can neither downgrade nor exhaust memory), then derive and decrypt. A wrong
   password, export key, account, or any altered byte yields the single error `DECRYPT_FAILED`.
 - **needs_rewrap:** a valid blob with `m < 65536` or `t < 3`; the application re-wraps at the next login.
 - Errors carry stable codes only: `EMPTY_ACCOUNT`, `EMPTY_PASSWORD`, `EMPTY_KEY`, `KEY_TOO_LARGE`, `BAD_EXPORT_KEY`,
-  `BAD_BLOB`, `PARAMS_BELOW_MINIMUM`, `PARAMS_ABOVE_MAXIMUM`, `DECRYPT_FAILED`, `RNG_FAILED`.
+  `BAD_BLOB`, `PARAMS_BELOW_MINIMUM`, `PARAMS_ABOVE_MAXIMUM`, `DECRYPT_FAILED`, `RNG_FAILED`, `INPUT_TOO_LARGE`, `INTERNAL`
+  (an internal step failed; never expected; the library never continues with a default key).
+- **Parameter checks, exactly:** `PARAMS_BELOW_MINIMUM` if `m < 32768` or `t < 2` or `p < 1` (so `p = 0`); otherwise
+  `PARAMS_ABOVE_MAXIMUM` if `m > 131072` or `t > 4` or `p > 1` (so `p >= 2`). The first matching rule wins.
 - The floor is what is accepted forever: raising it later needs a client update.
 
 ## 6. Application requirements (not enforceable by the library)
@@ -79,7 +82,8 @@ parser is trivially strict. The blob holds nothing beyond version, parameters, s
 3. **Migration from the legacy PBKDF2 blob:** at login decrypt the old blob, wrap as `hw1`, unwrap and compare to the
    original (constant-time), store with a compare-and-set on the old blob version, re-download and unwrap the stored
    blob, and only then delete the old blob server-side (copies elsewhere stay attackable at the old strength).
-4. Treat `DECRYPT_FAILED` as "wrong password" in the UI; treat `PARAMS_*` and `BAD_BLOB` as a tampered or unsupported blob.
+4. After a successful migration never fall back to the legacy PBKDF2 blob for that account. A malicious server can replay an older legitimate `hw1` blob of the same registration (floor-level parameters); `needs_rewrap` repairs that at the next login.
+5. Treat `DECRYPT_FAILED` as "wrong password" in the UI; treat `PARAMS_*` and `BAD_BLOB` as a tampered or unsupported blob.
 
 ## 7. Known-answer vectors
 Common inputs: `private_key` = bytes `1..=138`; `export_key` = bytes `0..=63`; salt = bytes `16..=31`; nonce = bytes
@@ -101,12 +105,17 @@ AES-256-GCM (NIST test case 14), plus a cross-check of HKDF and AES-GCM against 
 piece Node lacks, so that test takes the Argon2 output of W2 from the table above).
 
 Behaviour vectors: `unwrap(W2, ..., account="bob-id")` and `unwrap(W3, ..., account="alice-id")` give `DECRYPT_FAILED`
-(account binding). Flipping any single byte of the decoded blob makes `unwrap(W2)` fail. A blob whose `m` is below
-32768, whose `t` is below 2, whose `p` is not 1, or whose `m` exceeds 262144 or `t` exceeds 6 is refused before any
-derivation with `PARAMS_BELOW_MINIMUM` or `PARAMS_ABOVE_MAXIMUM`. A version byte other than 1 gives `BAD_BLOB`.
+(account binding). Flipping any single byte of the decoded blob makes `unwrap(W2)` fail. A blob with `p = 0` (or `m < 32768`, or `t < 2`) gives `PARAMS_BELOW_MINIMUM`; with `p = 2` (or `m > 131072`, or `t > 4`) gives
+`PARAMS_ABOVE_MAXIMUM`; both before any derivation. Length: a decoded blob of 57 or 16442 bytes (valid header, any filler) gives
+`BAD_BLOB`; 58 or 16441 bytes reach decryption and give `DECRYPT_FAILED`. A multi-megabyte string gives `BAD_BLOB` without being decoded. A version byte other than 1 gives `BAD_BLOB`.
 `needs_rewrap(W1)` is false, `needs_rewrap(W2)` is true.
 
-## 8. Exit criteria before the first tag
-Spec review by hmmly-auth; a second independent implementation of the vectors written from this text; the fuzz and
+## 8. Notes for the reviewer
+AES-GCM is not key-committing. We believe that is not exploitable here: a ciphertext that opens under several candidate
+passwords needs each candidate's wrap key, which costs one Argon2id per candidate, the offline cost the design already
+accepts. The reviewer should confirm. Salt is used both as the Argon2id salt and as the HKDF salt (different roles, random per wrap).
+
+## 9. Exit criteria before the first tag
+Spec review by hmmly-auth (done; its findings S1, S2, I1, I2, I3 are fixed here); a second independent implementation of the vectors written from this text (done twice: `second-impl-b1.py` by hmmly-auth and bbn's own); the fuzz and
 tamper tests passing; calibration of login plus unlock time on a ~2022 mid-range phone and iOS Safari (OPAQUE's own
 Argon2id runs at login too, so the budget is the sum); then the owner's decision on the human review.

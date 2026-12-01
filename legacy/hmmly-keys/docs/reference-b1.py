@@ -15,7 +15,7 @@ from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 LABEL = b"hmmly-keys/wrap/v1"
 PURPOSE = b"pkcs8"
 PREFIX = "hw1:"
-FLOOR, CEILING = (32768, 2, 1), (262144, 6, 1)
+FLOOR, CEILING = (32768, 2, 1), (131072, 4, 1)
 
 
 def lp(x: bytes) -> bytes:

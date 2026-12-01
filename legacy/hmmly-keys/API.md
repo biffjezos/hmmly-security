@@ -21,5 +21,5 @@ application validates key format and stores pins (opaque strings, per viewer). S
 - `blob_needs_rewrap(blob) -> boolean` — re-wrap at the next login when true.
 
 Errors (exact strings): `EMPTY_ACCOUNT`, `EMPTY_PASSWORD`, `EMPTY_KEY`, `KEY_TOO_LARGE`, `BAD_EXPORT_KEY`, `BAD_BLOB`,
-`PARAMS_BELOW_MINIMUM`, `PARAMS_ABOVE_MAXIMUM`, `DECRYPT_FAILED`, `RNG_FAILED`. The application must make the new blob and
+`PARAMS_BELOW_MINIMUM`, `PARAMS_ABOVE_MAXIMUM`, `DECRYPT_FAILED`, `RNG_FAILED`, `INPUT_TOO_LARGE`, `INTERNAL`. Account at most 1024 bytes, password at most 4096. After migration never fall back to the legacy blob. The application must make the new blob and
 the new OPAQUE record one atomic update on a password change (design-b1.md section 6).

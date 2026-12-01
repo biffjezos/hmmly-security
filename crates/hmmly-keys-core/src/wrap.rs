@@ -25,6 +25,14 @@ const HEADER_LEN: usize = 1 + 4 + 4 + 4 + SALT_LEN;
 pub const EXPORT_KEY_LEN: usize = 64;
 /// Largest private key accepted, in bytes (a PKCS#8 P-256 key is about 138).
 pub const MAX_PLAINTEXT: usize = 16 * 1024;
+/// Longest account identifier accepted, in bytes.
+pub const MAX_ACCOUNT: usize = 1024;
+/// Longest password accepted, in bytes.
+pub const MAX_PASSWORD: usize = 4096;
+const MAX_RAW: usize = HEADER_LEN + NONCE_LEN + TAG_LEN + MAX_PLAINTEXT;
+const MIN_RAW: usize = HEADER_LEN + NONCE_LEN + TAG_LEN + 1;
+/// Longest blob string: `hw1:` plus the base64 of the longest valid blob. Checked before any decoding.
+const MAX_BLOB_STR: usize = PREFIX.len() + MAX_RAW.div_ceil(3) * 4;
 
 /// Argon2id parameters: memory in KiB, passes, lanes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -42,7 +50,7 @@ pub const CURRENT: Params = Params { m: 65_536, t: 3, p: 1 };
 /// The weakest parameters ever accepted (downgrade floor).
 pub const FLOOR: Params = Params { m: 32_768, t: 2, p: 1 };
 /// The strongest parameters accepted (resource-exhaustion ceiling).
-pub const CEILING: Params = Params { m: 262_144, t: 6, p: 1 };
+pub const CEILING: Params = Params { m: 131_072, t: 4, p: 1 };
 
 /// Errors with stable codes ([`Error::code`]). They never carry data.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -67,6 +75,10 @@ pub enum Error {
     DecryptFailed,
     /// The operating system's random source failed (or returned all zeros).
     RngFailed,
+    /// The account or password is longer than [`MAX_ACCOUNT`] or [`MAX_PASSWORD`].
+    InputTooLarge,
+    /// An internal step failed that cannot fail for valid inputs (for example memory allocation). Never fail open.
+    Internal,
 }
 
 impl Error {
@@ -84,6 +96,8 @@ impl Error {
             Self::ParamsAboveMaximum => "PARAMS_ABOVE_MAXIMUM",
             Self::DecryptFailed => "DECRYPT_FAILED",
             Self::RngFailed => "RNG_FAILED",
+            Self::InputTooLarge => "INPUT_TOO_LARGE",
+            Self::Internal => "INTERNAL",
         }
     }
 }
@@ -118,6 +132,9 @@ fn check_inputs(password: &[u8], export_key: &[u8], account: &str) -> Result<(),
     if password.is_empty() {
         return Err(Error::EmptyPassword);
     }
+    if account.len() > MAX_ACCOUNT || password.len() > MAX_PASSWORD {
+        return Err(Error::InputTooLarge);
+    }
     if export_key.len() != EXPORT_KEY_LEN {
         return Err(Error::BadExportKey);
     }
@@ -126,16 +143,16 @@ fn check_inputs(password: &[u8], export_key: &[u8], account: &str) -> Result<(),
 
 /// Argon2id (version 0x13) of the password, 32 bytes.
 fn argon2id(password: &[u8], salt: &[u8], p: Params) -> Result<Zeroizing<[u8; 32]>, Error> {
-    let params = Argon2Params::new(p.m, p.t, p.p, Some(32)).map_err(|_| Error::BadBlob)?;
+    let params = Argon2Params::new(p.m, p.t, p.p, Some(32)).map_err(|_| Error::Internal)?;
     let mut out = Zeroizing::new([0u8; 32]);
     Argon2::new(Algorithm::Argon2id, Version::V0x13, params)
         .hash_password_into(password, salt, out.as_mut())
-        .map_err(|_| Error::BadBlob)?;
+        .map_err(|_| Error::Internal)?;
     Ok(out)
 }
 
 /// HKDF-SHA256 with salt = blob salt, ikm = lp(argon2 output) || lp(export key), info = lp(label) || lp(account).
-fn wrap_key(argon_out: &[u8], export_key: &[u8], salt: &[u8], account: &str) -> Zeroizing<[u8; 32]> {
+fn wrap_key(argon_out: &[u8], export_key: &[u8], salt: &[u8], account: &str) -> Result<Zeroizing<[u8; 32]>, Error> {
     let mut ikm = Zeroizing::new(Vec::with_capacity(8 + argon_out.len() + export_key.len()));
     lp(&mut ikm, argon_out);
     lp(&mut ikm, export_key);
@@ -143,9 +160,9 @@ fn wrap_key(argon_out: &[u8], export_key: &[u8], salt: &[u8], account: &str) -> 
     lp(&mut info, LABEL);
     lp(&mut info, account.as_bytes());
     let mut key = Zeroizing::new([0u8; 32]);
-    // 32 bytes is far below HKDF-SHA256's output limit, so this cannot fail.
-    Hkdf::<Sha256>::new(Some(salt), &ikm).expand(&info, key.as_mut()).unwrap_or_default();
-    key
+    // 32 bytes is far below HKDF-SHA256's output limit, but a failure must never leave an all-zero key in use.
+    Hkdf::<Sha256>::new(Some(salt), &ikm).expand(&info, key.as_mut()).map_err(|_| Error::Internal)?;
+    Ok(key)
 }
 
 /// `lp(label) || lp("pkcs8") || lp(account) || header` (header = version, m, t, p, salt).
@@ -184,7 +201,7 @@ fn seal(
         header.extend_from_slice(&n.to_be_bytes());
     }
     header.extend_from_slice(&salt);
-    let key = wrap_key(argon2id(password, &salt, params)?.as_ref(), export_key, &salt, account);
+    let key = wrap_key(argon2id(password, &salt, params)?.as_ref(), export_key, &salt, account)?;
     let cipher = Aes256Gcm::new(key.as_ref().into());
     let ciphertext = cipher
         .encrypt(Nonce::from_slice(&nonce), Payload { msg: private_key, aad: &aad(account, &header) })
@@ -234,8 +251,7 @@ fn be32(bytes: &[u8]) -> u32 {
 }
 
 fn parse(raw: &[u8]) -> Result<Parsed<'_>, Error> {
-    if raw.len() < HEADER_LEN + NONCE_LEN + TAG_LEN + 1 || raw.len() > HEADER_LEN + NONCE_LEN + TAG_LEN + MAX_PLAINTEXT
-    {
+    if !(MIN_RAW..=MAX_RAW).contains(&raw.len()) {
         return Err(Error::BadBlob);
     }
     if raw[0] != VERSION {
@@ -253,6 +269,10 @@ fn parse(raw: &[u8]) -> Result<Parsed<'_>, Error> {
 }
 
 fn decode(blob: &str) -> Result<Vec<u8>, Error> {
+    // Bound the string before decoding so a hostile server cannot make the client allocate a huge buffer.
+    if blob.len() > MAX_BLOB_STR {
+        return Err(Error::BadBlob);
+    }
     STANDARD.decode(blob.strip_prefix(PREFIX).ok_or(Error::BadBlob)?).map_err(|_| Error::BadBlob)
 }
 
@@ -262,7 +282,7 @@ pub fn unwrap(blob: &str, password: &[u8], export_key: &[u8], account: &str) -> 
     let raw = decode(blob)?;
     let parsed = parse(&raw)?;
     check_inputs(password, export_key, account)?;
-    let key = wrap_key(argon2id(password, parsed.salt, parsed.params)?.as_ref(), export_key, parsed.salt, account);
+    let key = wrap_key(argon2id(password, parsed.salt, parsed.params)?.as_ref(), export_key, parsed.salt, account)?;
     Aes256Gcm::new(key.as_ref().into())
         .decrypt(Nonce::from_slice(parsed.nonce), Payload { msg: parsed.ciphertext, aad: &aad(account, parsed.header) })
         .map(Zeroizing::new)

@@ -233,3 +233,33 @@ fn error_codes_are_stable() {
         assert_eq!(e.code(), c);
     }
 }
+
+#[test]
+fn parser_fuzz_never_panics() {
+    use base64::Engine as _;
+    // Deterministic pseudo-random blobs: random bytes (mostly rejected by the header checks, so cheap), and valid-looking
+    // headers at the floor with random bodies (a few reach decryption). Nothing may panic.
+    let ek = export_key();
+    let mut state = 0x9e37_79b9_7f4a_7c15_u64;
+    let mut next = move || {
+        state = state.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
+        (state >> 33) as usize
+    };
+    for round in 0..3000 {
+        let len = next() % 120;
+        let mut raw: Vec<u8> = (0..len).map(|_| u8::try_from(next() % 256).unwrap()).collect();
+        if round % 100 == 0 && raw.len() >= 58 {
+            raw[0] = 1;
+            raw[1..5].copy_from_slice(&FLOOR.m.to_be_bytes());
+            raw[5..9].copy_from_slice(&FLOOR.t.to_be_bytes());
+            raw[9..13].copy_from_slice(&1u32.to_be_bytes());
+        }
+        let blob = if round % 7 == 0 {
+            String::from_utf8_lossy(&raw).into_owned()
+        } else {
+            format!("hw1:{}", base64::engine::general_purpose::STANDARD.encode(&raw))
+        };
+        let _ = unwrap(&blob, PW, &ek, "alice-id");
+        let _ = needs_rewrap(&blob);
+    }
+}

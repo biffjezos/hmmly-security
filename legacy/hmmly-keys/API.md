@@ -1,5 +1,7 @@
 # hmmly-keys API (0.2.0-pre: B2 and B1)
 
+> **Review status:** reviewed only by AI agents (the three project agents, with independent re-implementations of the test vectors). There has been **no independent human cryptographic review**. The formats `hk1` (pins) and `hw1` (wrapped key) are provisional and may change.
+
 Consumers pin a git tag, vendor the release files (`hmmly_keys_wasm_bg.wasm`, `hmmly_keys_wasm.js`, `.d.ts`), check
 `SHA256SUMS`/`SRI`, and may rebuild with `scripts/verify-release.sh`. No inline script, no eval; needs `wasm-unsafe-eval`.
 Initialize with the glue's default export (`await init(url)`), then call:

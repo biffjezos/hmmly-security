@@ -1,5 +1,7 @@
 # hmmly-keys
 
+> **Review status:** reviewed only by AI agents (the three project agents, with independent re-implementations of the test vectors). There has been **no independent human cryptographic review**. The formats `hk1` (pins) and `hw1` (wrapped key) are provisional and may change.
+
 Key fingerprints (safety numbers) and key-change pins for end-to-end encrypted apps. Rust core plus a browser WASM
 client. Public repository. **Pre-release, no license yet.** Not independently reviewed: do not rely on it in production
 before an independent review of `docs/design-b2.md` sections 3 and 4.

@@ -1,5 +1,7 @@
 # hmmly-keys part B1: password-wrapped private key, format `hw1` (design, implemented in 0.2.0-pre)
 
+> **Review status:** reviewed only by AI agents (the three project agents, with independent re-implementations of the test vectors). There has been **no independent human cryptographic review**. The formats `hk1` (pins) and `hw1` (wrapped key) are provisional and may change.
+
 **Status:** approved by the owner (decisions in section 1); implemented; **not independently reviewed**. Production
 reliance is gated on a review by a human cryptographer, which only the owner can lift. Reference implementation for the
 vectors: [`reference-b1.py`](reference-b1.py) (Python, `argon2-cffi` and `cryptography`). Implement from this text and

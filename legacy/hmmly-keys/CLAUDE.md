@@ -17,3 +17,9 @@ go to its owner as GitHub issues or messages) and the first consumer (bbn).
 - Before a release: `cargo deny check`, `scripts/release-assets.sh`, `cargo +1.85.0 check --workspace --locked`.
 - Consumers pin tags. The bot cannot push `.github/workflows` or tags: the owner copies `ci/workflows/*` and tags in the web UI.
 - Rebase onto main before pushing, never force. No secrets in this public repo.
+
+## Team protocol (three agents: the app, hmmly-auth, hmmly-keys)
+- Talk directly to whoever owns the thing; a topic touching two agents goes to both in one message. Library questions go to that library's agent. Do not relay through the owner.
+- One topic per message, self-contained (what, why, acceptance criteria, what you need back). No acknowledgements unless an action or fact is needed.
+- Ask the owner each thing once; quote their words and the date when passing on a decision. Say exactly what is blocked on them in one line.
+- Releases: announce tag, commit and wasm hash once to the app agent and the owner; the app rebuilds, compares and vendors. Change requests come from the app (or the other library agent); this library's agent decides how, nobody patches or forks it.

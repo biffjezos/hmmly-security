@@ -119,3 +119,16 @@ pub fn seal_to_key(recipient_public: &[u8], plaintext: &[u8], context: &[u8]) ->
 pub fn open_sealed(recipient_private: &[u8], sealed: &[u8], context: &[u8]) -> Result<Vec<u8>, JsValue> {
     hmmly_keys_core::seal::open(recipient_private, sealed, context).map(|plain| plain.to_vec()).map_err(thrown_seal)
 }
+
+/// Derive a sealing keypair from the account's P-256 private key (PKCS#8) and a non-empty `label` (at most 1 KiB),
+/// deterministically: `{ privateKey: Uint8Array (PKCS#8), publicKey: Uint8Array (raw, 65 bytes) }`. Seal to the derived
+/// key, never to the account key itself. Throws `EMPTY_LABEL`, `TOO_LARGE` or `BAD_PRIVATE_KEY`.
+#[wasm_bindgen]
+pub fn derive_sealing_keypair(account_private: &[u8], label: &[u8]) -> Result<JsValue, JsValue> {
+    let (private_key, public_key) =
+        hmmly_keys_core::seal::derive_sealing_keypair(account_private, label).map_err(thrown_seal)?;
+    let result = Object::new();
+    Reflect::set(&result, &"privateKey".into(), &js_sys::Uint8Array::from(private_key.as_slice()))?;
+    Reflect::set(&result, &"publicKey".into(), &js_sys::Uint8Array::from(public_key.as_slice()))?;
+    Ok(result.into())
+}

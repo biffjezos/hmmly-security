@@ -16,6 +16,7 @@ use std::fmt;
 use zeroize::Zeroizing;
 
 const LABEL: &[u8] = b"hmmly-keys/seal/v1";
+const SEAL_KEY_LABEL: &[u8] = b"hmmly-keys/seal-key/v1";
 const VERSION: u8 = 1;
 const POINT_LEN: usize = 65;
 const TAG_LEN: usize = 16;
@@ -40,10 +41,12 @@ pub enum Error {
     BadSealed,
     /// Wrong key, wrong context, or the sealed data was altered. Deliberately indistinguishable.
     DecryptFailed,
-    /// The plaintext exceeds [`MAX_PLAINTEXT`] or the context exceeds [`MAX_CONTEXT`].
+    /// The plaintext exceeds [`MAX_PLAINTEXT`], or the context or label exceeds [`MAX_CONTEXT`] bytes.
     TooLarge,
     /// The context is empty (a context is mandatory: it is the domain separation).
     EmptyContext,
+    /// The label for [`derive_sealing_keypair`] is empty.
+    EmptyLabel,
     /// The operating system's random source failed.
     RngFailed,
     /// An internal step failed that cannot fail for valid inputs. Never fails open.
@@ -61,6 +64,7 @@ impl Error {
             Self::DecryptFailed => "DECRYPT_FAILED",
             Self::TooLarge => "TOO_LARGE",
             Self::EmptyContext => "EMPTY_CONTEXT",
+            Self::EmptyLabel => "EMPTY_LABEL",
             Self::RngFailed => "RNG_FAILED",
             Self::Internal => "INTERNAL",
         }
@@ -223,6 +227,64 @@ pub fn generate_keypair() -> Result<(Zeroizing<Vec<u8>>, [u8; POINT_LEN]), Error
     let secret = random_secret()?;
     let pkcs8 = secret.to_pkcs8_der().map_err(|_| Error::Internal)?;
     Ok((Zeroizing::new(pkcs8.as_bytes().to_vec()), public_bytes(&secret.public_key())?))
+}
+
+fn derive_sealing(
+    account_private_pkcs8: &[u8],
+    label: &[u8],
+    skip: u8,
+) -> Result<(Zeroizing<Vec<u8>>, [u8; POINT_LEN]), Error> {
+    if label.is_empty() {
+        return Err(Error::EmptyLabel);
+    }
+    if label.len() > MAX_CONTEXT {
+        return Err(Error::TooLarge);
+    }
+    let account = SecretKey::from_pkcs8_der(account_private_pkcs8).map_err(|_| Error::BadPrivateKey)?;
+    let scalar = Zeroizing::new(account.to_bytes());
+    let (_, prk) = Hkdf::<Sha256>::extract(None, scalar.as_ref());
+    let mut base = Vec::with_capacity(9 + SEAL_KEY_LABEL.len() + label.len());
+    for part in [SEAL_KEY_LABEL, label] {
+        base.extend_from_slice(&u32::try_from(part.len()).map_err(|_| Error::Internal)?.to_be_bytes());
+        base.extend_from_slice(part);
+    }
+    let mut to_skip = skip;
+    for counter in 0..=255u8 {
+        let mut candidate = Zeroizing::new([0u8; 32]);
+        let info = [base.as_slice(), &[counter]].concat();
+        prk.expand(&info, candidate.as_mut()).map_err(|_| Error::Internal)?;
+        let Ok(secret) = SecretKey::from_slice(candidate.as_ref()) else { continue }; // zero or >= n: next counter
+        if to_skip > 0 {
+            to_skip -= 1; // test hook: treat this valid candidate as invalid
+            continue;
+        }
+        let pkcs8 = secret.to_pkcs8_der().map_err(|_| Error::Internal)?;
+        return Ok((Zeroizing::new(pkcs8.as_bytes().to_vec()), public_bytes(&secret.public_key())?));
+    }
+    Err(Error::Internal)
+}
+
+/// Derive a sealing keypair from the account's P-256 private key (PKCS#8) and a caller `label`, deterministically.
+/// Seal to the derived key, never to the account key itself, so one static key does not serve two protocols.
+/// The derivation is one-way: the derived key reveals nothing about the account key. Different labels give
+/// independent keys. Returns the derived private key as PKCS#8 and the raw 65-byte public key.
+pub fn derive_sealing_keypair(
+    account_private_pkcs8: &[u8],
+    label: &[u8],
+) -> Result<(Zeroizing<Vec<u8>>, [u8; POINT_LEN]), Error> {
+    derive_sealing(account_private_pkcs8, label, 0)
+}
+
+/// [`derive_sealing_keypair`] that treats the first `skip` valid candidates as invalid, to exercise the retry path
+/// (a candidate that is zero or at least the group order, probability 2^-32, cannot be produced naturally).
+/// For known-answer vectors only.
+#[cfg(feature = "deterministic")]
+pub fn derive_sealing_keypair_skipping(
+    account_private_pkcs8: &[u8],
+    label: &[u8],
+    skip: u8,
+) -> Result<(Zeroizing<Vec<u8>>, [u8; POINT_LEN]), Error> {
+    derive_sealing(account_private_pkcs8, label, skip)
 }
 
 /// Seal `plaintext` to a recipient's raw 65-byte P-256 public key, bound to `context`. A fresh ephemeral key is drawn

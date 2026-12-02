@@ -1,7 +1,12 @@
 //! Sealed box known-answer vectors (docs/design-seal.md section 6), tamper, invalid-curve, size and misuse tests.
 //! Run with `cargo test -p hmmly-keys-core --features deterministic`.
 #![cfg(feature = "deterministic")]
-use hmmly_keys_core::seal::{Error, MAX_CONTEXT, MAX_PLAINTEXT, generate_keypair, open, seal, seal_with_ephemeral};
+use hmmly_keys_core::seal::{
+    Error, MAX_CONTEXT, MAX_PLAINTEXT, derive_sealing_keypair, derive_sealing_keypair_skipping, generate_keypair, open,
+    seal, seal_with_ephemeral,
+};
+use p256::SecretKey;
+use p256::pkcs8::DecodePrivateKey;
 
 const PKCS8: &str = "308187020100301306072a8648ce3d020106082a8648ce3d030107046d306b02010104200102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20a14403420004515c3d6eb9e396b904d3feca7f54fdcd0cc1e997bf375dca515ad0a6c3b4035f4536be3a50f318fbf9a5475902a221502bef0d57e08c53b2cc0a56f17d9f9354";
 const PUBLIC: &str = "04515c3d6eb9e396b904d3feca7f54fdcd0cc1e997bf375dca515ad0a6c3b4035f4536be3a50f318fbf9a5475902a221502bef0d57e08c53b2cc0a56f17d9f9354";
@@ -163,6 +168,7 @@ fn error_codes_are_stable() {
         (Error::DecryptFailed, "DECRYPT_FAILED"),
         (Error::TooLarge, "TOO_LARGE"),
         (Error::EmptyContext, "EMPTY_CONTEXT"),
+        (Error::EmptyLabel, "EMPTY_LABEL"),
         (Error::RngFailed, "RNG_FAILED"),
         (Error::Internal, "INTERNAL"),
     ] {
@@ -190,5 +196,72 @@ fn parser_fuzz_never_panics() {
         let _ = open(&sk, &raw, C1);
         let _ = open(&raw, &hex(S1), C1);
         let _ = seal(&raw, b"x", C1);
+    }
+}
+
+const D1: (&str, &str) = (
+    "5cb0797556e1139ed1d471e1cb4eff4e692ffe708c35092c1f579d78c98f0cd3",
+    "04b94aae56c383e819caf53d1d6c1f04e156ba91a165c3f6c8e30efecb5ec01d46eefce1aa0969acd1a1b1547258d6937cb928e91df140b98b645bcaa41bba5e86",
+);
+const D2: (&str, &str) = (
+    "a4d0e3d7c7a704f64dd406277380112399caa93f1927038d20a5deb362dbff57",
+    "04c2d81cadc078346c094f5f48ee47d9106577524da6ec995ef4ed13156c2c856b86bf870a0fefcf95dbcb74a635e384da9f7f6cea005c14c3a8a13525852992cc",
+);
+const D3: (&str, &str) = (
+    "44811ea400ca1849d602d0c54462c86325ff415dffb10cfc9332472e2e7b72da",
+    "04da77ceecf97d064c1084ed1b9bfc5321cae78b73ffc2062f7260a0a77eb3edd04f576db18f06112fadb1352c0ff1bfe35141d21cea60e03716e4fdd45cb331ce",
+);
+
+fn scalar_of(pkcs8: &[u8]) -> String {
+    to_hex(SecretKey::from_pkcs8_der(pkcs8).unwrap().to_bytes().as_slice())
+}
+
+#[test]
+fn derived_sealing_key_vectors() {
+    let account = hex(PKCS8);
+    for (label, skip, want) in [(&b"headshot/v1"[..], 0u8, D1), (b"other/v1", 0, D2), (b"headshot/v1", 1, D3)] {
+        let (sk, pk) = if skip == 0 {
+            derive_sealing_keypair(&account, label).unwrap()
+        } else {
+            derive_sealing_keypair_skipping(&account, label, skip).unwrap()
+        };
+        assert_eq!(scalar_of(&sk), want.0, "scalar");
+        assert_eq!(to_hex(&pk), want.1, "public key");
+    }
+    // The retry path really changes the result, and skipping nothing equals the plain function.
+    assert_ne!(D1.0, D3.0);
+    let plain = derive_sealing_keypair(&account, b"headshot/v1").unwrap();
+    let zero = derive_sealing_keypair_skipping(&account, b"headshot/v1", 0).unwrap();
+    assert_eq!(plain.1, zero.1);
+}
+
+#[test]
+fn derived_sealing_key_properties() {
+    let account = hex(PKCS8);
+    let (sk1, pk1) = derive_sealing_keypair(&account, b"headshot/v1").unwrap();
+    let (sk1b, pk1b) = derive_sealing_keypair(&account, b"headshot/v1").unwrap();
+    assert_eq!((sk1.as_slice(), pk1), (sk1b.as_slice(), pk1b), "deterministic");
+    let (_, pk2) = derive_sealing_keypair(&account, b"other/v1").unwrap();
+    assert_ne!(pk1, pk2, "different labels give different keys");
+    assert_ne!(to_hex(&pk1), PUBLIC, "never equal to the account key");
+    assert_ne!(scalar_of(&sk1), to_hex(&hex(PKCS8)[36..68]), "scalar differs from the account scalar");
+    // Another account key gives another derived key.
+    let (other_account, _) = generate_keypair().unwrap();
+    assert_ne!(derive_sealing_keypair(&other_account, b"headshot/v1").unwrap().1, pk1);
+    // Seal/open round trip with the derived pair; the account key cannot open what was sealed to the derived key.
+    let sealed = seal(&pk1, b"headshot", C1).unwrap();
+    assert_eq!(open(&sk1, &sealed, C1).unwrap().as_slice(), b"headshot");
+    assert_eq!(open(&account, &sealed, C1).unwrap_err(), Error::DecryptFailed);
+    assert_eq!(open(&sk1, &seal(&hex(PUBLIC), b"x", C1).unwrap(), C1).unwrap_err(), Error::DecryptFailed);
+}
+
+#[test]
+fn derive_rejects_bad_input() {
+    let account = hex(PKCS8);
+    assert_eq!(derive_sealing_keypair(&account, b"").unwrap_err(), Error::EmptyLabel);
+    assert_eq!(derive_sealing_keypair(&account, &vec![b'l'; MAX_CONTEXT + 1]).unwrap_err(), Error::TooLarge);
+    assert!(derive_sealing_keypair(&account, &vec![b'l'; MAX_CONTEXT]).is_ok());
+    for bad in [Vec::new(), vec![0u8; 32], account[1..].to_vec(), account[..40].to_vec()] {
+        assert_eq!(derive_sealing_keypair(&bad, b"l").unwrap_err(), Error::BadPrivateKey);
     }
 }

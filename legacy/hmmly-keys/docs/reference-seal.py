@@ -60,6 +60,27 @@ def seal(recipient_pub: bytes, plaintext: bytes, context: bytes, ephemeral_secre
     return b"\x01" + enc + AESGCM(key).encrypt(nonce, plaintext, b"")
 
 
+SEAL_KEY_LABEL = b"hmmly-keys/seal-key/v1"
+P256_N = 0xFFFFFFFF00000000FFFFFFFFFFFFFFFFBCE6FAADA7179E84F3B9CAC2FC632551
+
+
+def derive_sealing(account_scalar: bytes, label: bytes, skip: int = 0):
+    """Deterministic sealing key: HKDF-SHA256 (empty salt) of the account scalar, info = lp(label) || lp(seal-key label)
+    || counter byte, 32 bytes; the first valid nonzero scalar below n wins (`skip` forces earlier valid ones to be refused)."""
+    prk = extract(b"", account_scalar)
+    base = lp(SEAL_KEY_LABEL) + lp(label)
+    for counter in range(256):
+        candidate = int.from_bytes(expand(prk, base + bytes([counter]), 32), "big")
+        if not 0 < candidate < P256_N:
+            continue
+        if skip > 0:
+            skip -= 1
+            continue
+        key = ec.derive_private_key(candidate, ec.SECP256R1())
+        return candidate.to_bytes(32, "big"), point(key.public_key())
+    raise ValueError("no valid candidate")
+
+
 if __name__ == "__main__":
     sk_r_bytes = bytes(range(1, 33))
     sk_r = ec.derive_private_key(int.from_bytes(sk_r_bytes, "big"), ec.SECP256R1())
@@ -73,3 +94,6 @@ if __name__ == "__main__":
     print("S1 context 'bbn/headshot/v1/alice-id', plaintext 'hello sealed box' =", seal(pk_r, b"hello sealed box", b"bbn/headshot/v1/alice-id", sk_e).hex())
     print("S2 context 'c', plaintext empty                                      =", seal(pk_r, b"", b"c", sk_e).hex())
     print("S3 context 'bbn/verify/frames/v1/' + 'x'*40, plaintext bytes(i % 251 for i in range(1000)) =", seal(pk_r, bytes(i % 251 for i in range(1000)), b"bbn/verify/frames/v1/" + b"x" * 40, sk_e).hex())
+    for name, label, skip in [("D1", b"headshot/v1", 0), ("D2", b"other/v1", 0), ("D3 (first valid candidate forced invalid)", b"headshot/v1", 1)]:
+        scalar, public = derive_sealing(sk_r_bytes, label, skip)
+        print(f"{name} label {label.decode()!r}: scalar =", scalar.hex(), "public =", public.hex())

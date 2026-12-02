@@ -185,6 +185,45 @@ for (const name of ['generate_sealing_keypair', 'seal_to_key', 'open_sealed']) {
     const t = Uint8Array.from(sealedByWasm); t[i] ^= 1;
     assert.throws(() => wasm.open_sealed(privPkcs8, t, ctx), (e) => ['BAD_SEALED', 'DECRYPT_FAILED'].includes(String(e)), `flip byte ${i}`);
   }
+
+  // ---- Derived sealing key: independent re-derivation with WebCrypto HKDF, and the Python vectors ----
+  for (const name of ['derive_sealing_keypair']) {
+    assert.equal(typeof wasm[name], 'function', `missing export ${name}`);
+  }
+  const unhex = (h) => Uint8Array.from(h.match(/../g).map((b) => parseInt(b, 16)));
+  const toHex = (b) => Buffer.from(b).toString('hex');
+  const pyAccount = unhex('308187020100301306072a8648ce3d020106082a8648ce3d030107046d306b02010104200102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20a14403420004515c3d6eb9e396b904d3feca7f54fdcd0cc1e997bf375dca515ad0a6c3b4035f4536be3a50f318fbf9a5475902a221502bef0d57e08c53b2cc0a56f17d9f9354');
+  const d1 = wasm.derive_sealing_keypair(pyAccount, enc.encode('headshot/v1'));
+  assert.equal(toHex(d1.publicKey), '04b94aae56c383e819caf53d1d6c1f04e156ba91a165c3f6c8e30efecb5ec01d46eefce1aa0969acd1a1b1547258d6937cb928e91df140b98b645bcaa41bba5e86');
+  assert.equal(toHex(wasm.derive_sealing_keypair(pyAccount, enc.encode('other/v1')).publicKey), '04c2d81cadc078346c094f5f48ee47d9106577524da6ec995ef4ed13156c2c856b86bf870a0fefcf95dbcb74a635e384da9f7f6cea005c14c3a8a13525852992cc');
+  const b64u = (s) => Buffer.from(s, 'base64url');
+  const accountJwk = await subtle.exportKey('jwk', kp.privateKey);
+  const reDerive = async (label) => {
+    const ikm = await subtle.importKey('raw', b64u(accountJwk.d), 'HKDF', false, ['deriveBits']);
+    const info = cat(u32(22), 'hmmly-keys/seal-key/v1', u32(label.length), label, [0]);
+    return Buffer.from(await subtle.deriveBits({ name: 'HKDF', hash: 'SHA-256', salt: new Uint8Array(0), info }, ikm, 256));
+  };
+  for (const label of ['headshot/v1', 'other/v1', 'x']) {
+    const derived = wasm.derive_sealing_keypair(privPkcs8, enc.encode(label));
+    const imported = await subtle.importKey('pkcs8', derived.privateKey, { name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits']);
+    const jwk = await subtle.exportKey('jwk', imported);
+    assert.equal(toHex(b64u(jwk.d)), toHex(await reDerive(label)), `scalar for ${label}`);
+    assert.equal(toHex(derived.publicKey), toHex(cat([4], b64u(jwk.x), b64u(jwk.y))), `public for ${label}`);
+    assert.notEqual(toHex(derived.publicKey), toHex(pubRaw), 'never the account key');
+    assert.notEqual(toHex(b64u(jwk.d)), toHex(b64u(accountJwk.d)));
+    const again = wasm.derive_sealing_keypair(privPkcs8, enc.encode(label));
+    assert.equal(toHex(again.privateKey), toHex(derived.privateKey), 'deterministic');
+    // Round trips with the derived pair, both implementations.
+    assert.deepEqual(wasm.open_sealed(derived.privateKey, wasm.seal_to_key(derived.publicKey, msg, ctx), ctx), msg);
+    assert.deepEqual(wasm.open_sealed(derived.privateKey, await refSeal(derived.publicKey, msg, ctx), ctx), msg);
+    assert.deepEqual(await refOpen(derived.privateKey, derived.publicKey, wasm.seal_to_key(derived.publicKey, msg, ctx), ctx), msg);
+    throwsCode(() => wasm.open_sealed(privPkcs8, wasm.seal_to_key(derived.publicKey, msg, ctx), ctx), 'DECRYPT_FAILED');
+  }
+  assert.notEqual(toHex(wasm.derive_sealing_keypair(privPkcs8, enc.encode('a')).publicKey), toHex(wasm.derive_sealing_keypair(privPkcs8, enc.encode('b')).publicKey));
+  throwsCode(() => wasm.derive_sealing_keypair(privPkcs8, new Uint8Array()), 'EMPTY_LABEL');
+  throwsCode(() => wasm.derive_sealing_keypair(privPkcs8, new Uint8Array(1025)), 'TOO_LARGE');
+  throwsCode(() => wasm.derive_sealing_keypair(new Uint8Array(40), enc.encode('x')), 'BAD_PRIVATE_KEY');
+  console.log('wasm smoke test (derived sealing key, WebCrypto re-derivation): ok');
   console.log('wasm smoke test (sealed box, independent WebCrypto implementation): ok');
 })().catch((e) => { console.error(e); process.exit(1); });
 

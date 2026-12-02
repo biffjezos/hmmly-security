@@ -99,4 +99,93 @@ throwsCode(() => wasm.wrap_private_key(pkcs8, pw, exportKey, ''), 'EMPTY_ACCOUNT
   console.log('wasm smoke test (B1 WebCrypto cross-check): ok');
 })().catch((e) => { console.error(e); process.exit(1); });
 
+// ---- Sealed box (docs/design-seal.md) ----
+for (const name of ['generate_sealing_keypair', 'seal_to_key', 'open_sealed']) {
+  assert.equal(typeof wasm[name], 'function', `missing export ${name}`);
+}
+(async () => {
+  const subtle = crypto.subtle;
+  const cat = (...parts) => Buffer.concat(parts.map((p) => Buffer.from(p)));
+  const i2 = (n) => Buffer.from([n >> 8, n & 255]);
+  const u32 = (n) => Buffer.from([n >>> 24, (n >>> 16) & 255, (n >>> 8) & 255, n & 255]);
+  const hmac = async (key, data) => {
+    const k = await subtle.importKey('raw', key.length ? key : new Uint8Array(32), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+    return Buffer.from(await subtle.sign('HMAC', k, data));
+  };
+  // Independent implementation of RFC 9180 base mode (DHKEM P-256, HKDF-SHA256, AES-256-GCM) on WebCrypto only.
+  const suiteKem = cat('KEM', [0, 0x10]);
+  const suite = cat('HPKE', [0, 0x10], [0, 1], [0, 2]);
+  const lExtract = (st, salt, label, ikm) => hmac(Buffer.from(salt), cat('HPKE-v1', st, label, ikm));
+  const lExpand = async (st, prk, label, info, len) => {
+    const full = cat(i2(len), 'HPKE-v1', st, label, info);
+    let out = Buffer.alloc(0), t = Buffer.alloc(0);
+    for (let c = 1; out.length < len; c++) { t = await hmac(prk, cat(t, full, [c])); out = cat(out, t); }
+    return out.subarray(0, len);
+  };
+  const schedule = async (dh, enc, pkR, context) => {
+    const shared = await lExpand(suiteKem, await lExtract(suiteKem, Buffer.alloc(0), 'eae_prk', dh), 'shared_secret', cat(enc, pkR), 32);
+    const info = cat(u32(18), 'hmmly-keys/seal/v1', u32(context.length), context);
+    const ksContext = cat([0], await lExtract(suite, Buffer.alloc(0), 'psk_id_hash', ''), await lExtract(suite, Buffer.alloc(0), 'info_hash', info));
+    const secret = await lExtract(suite, shared, 'secret', '');
+    return { key: await lExpand(suite, secret, 'key', ksContext, 32), nonce: await lExpand(suite, secret, 'base_nonce', ksContext, 12) };
+  };
+  const ecdh = (name, pubKey, priv) => subtle.deriveBits({ name: 'ECDH', public: pubKey }, priv, 256);
+  const importPub = (raw) => subtle.importKey('raw', raw, { name: 'ECDH', namedCurve: 'P-256' }, true, []);
+  const aes = (key, usage) => subtle.importKey('raw', key, 'AES-GCM', false, [usage]);
+  const refSeal = async (pkRaw, plaintext, context) => {
+    const eph = await subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits']);
+    const enc = Buffer.from(await subtle.exportKey('raw', eph.publicKey));
+    const dh = Buffer.from(await ecdh('', await importPub(pkRaw), eph.privateKey));
+    const { key, nonce } = await schedule(dh, enc, Buffer.from(pkRaw), Buffer.from(context));
+    const ct = Buffer.from(await subtle.encrypt({ name: 'AES-GCM', iv: nonce }, await aes(key, 'encrypt'), plaintext));
+    return cat([1], enc, ct);
+  };
+  const refOpen = async (privPkcs8, pkRaw, sealed, context) => {
+    const priv = await subtle.importKey('pkcs8', privPkcs8, { name: 'ECDH', namedCurve: 'P-256' }, false, ['deriveBits']);
+    const enc = Buffer.from(sealed.subarray(1, 66));
+    const dh = Buffer.from(await ecdh('', await importPub(enc), priv));
+    const { key, nonce } = await schedule(dh, enc, Buffer.from(pkRaw), Buffer.from(context));
+    return new Uint8Array(await subtle.decrypt({ name: 'AES-GCM', iv: nonce }, await aes(key, 'decrypt'), sealed.subarray(66)));
+  };
+
+  // Keypair made by WebCrypto: WASM seals and the independent implementation opens; and the other way round.
+  const kp = await subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits']);
+  const pubRaw = new Uint8Array(await subtle.exportKey('raw', kp.publicKey));
+  const privPkcs8 = new Uint8Array(await subtle.exportKey('pkcs8', kp.privateKey));
+  const ctx = enc.encode('bbn/headshot/v1/alice-id');
+  const msg = enc.encode('a headshot, pretend');
+  const sealedByWasm = wasm.seal_to_key(pubRaw, msg, ctx);
+  assert.equal(sealedByWasm.length, 1 + 65 + msg.length + 16);
+  assert.deepEqual(await refOpen(privPkcs8, pubRaw, sealedByWasm, ctx), msg);
+  const sealedByRef = await refSeal(pubRaw, msg, ctx);
+  assert.deepEqual(wasm.open_sealed(privPkcs8, sealedByRef, ctx), msg);
+  for (const len of [0, 1, 100000]) {
+    const m = new Uint8Array(len).map((_, i) => i % 249);
+    assert.deepEqual(wasm.open_sealed(privPkcs8, await refSeal(pubRaw, m, ctx), ctx), m);
+    assert.deepEqual(await refOpen(privPkcs8, pubRaw, wasm.seal_to_key(pubRaw, m, ctx), ctx), m);
+  }
+
+  // Keypair made by the library is importable by WebCrypto and consistent (public matches private).
+  const gen = wasm.generate_sealing_keypair();
+  assert.equal(gen.publicKey.length, 65); assert.equal(gen.publicKey[0], 4);
+  await subtle.importKey('pkcs8', gen.privateKey, { name: 'ECDH', namedCurve: 'P-256' }, false, ['deriveBits']);
+  await importPub(gen.publicKey);
+  assert.deepEqual(wasm.open_sealed(gen.privateKey, await refSeal(gen.publicKey, msg, ctx), ctx), msg);
+  assert.deepEqual(await refOpen(gen.privateKey, gen.publicKey, wasm.seal_to_key(gen.publicKey, msg, ctx), ctx), msg);
+
+  // Context, recipient, tamper and curve checks through the real WASM.
+  throwsCode(() => wasm.open_sealed(privPkcs8, sealedByWasm, enc.encode('bbn/headshot/v1/bob-id')), 'DECRYPT_FAILED');
+  throwsCode(() => wasm.open_sealed(gen.privateKey, sealedByWasm, ctx), 'DECRYPT_FAILED');
+  throwsCode(() => wasm.seal_to_key(pubRaw, msg, new Uint8Array()), 'EMPTY_CONTEXT');
+  throwsCode(() => wasm.seal_to_key(new Uint8Array(65).fill(4), msg, ctx), 'BAD_PUBLIC_KEY');
+  throwsCode(() => wasm.seal_to_key(pubRaw.slice(0, 64), msg, ctx), 'BAD_PUBLIC_KEY');
+  throwsCode(() => wasm.open_sealed(new Uint8Array(10), sealedByWasm, ctx), 'BAD_PRIVATE_KEY');
+  throwsCode(() => wasm.open_sealed(privPkcs8, sealedByWasm.slice(0, 40), ctx), 'BAD_SEALED');
+  for (let i = 0; i < sealedByWasm.length; i++) {
+    const t = Uint8Array.from(sealedByWasm); t[i] ^= 1;
+    assert.throws(() => wasm.open_sealed(privPkcs8, t, ctx), (e) => ['BAD_SEALED', 'DECRYPT_FAILED'].includes(String(e)), `flip byte ${i}`);
+  }
+  console.log('wasm smoke test (sealed box, independent WebCrypto implementation): ok');
+})().catch((e) => { console.error(e); process.exit(1); });
+
 console.log('wasm smoke test: ok');

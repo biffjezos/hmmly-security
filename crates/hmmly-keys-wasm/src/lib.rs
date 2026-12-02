@@ -88,3 +88,34 @@ pub fn unwrap_private_key(blob: &str, password: &[u8], export_key: &[u8], accoun
 pub fn blob_needs_rewrap(blob: &str) -> Result<bool, JsValue> {
     hmmly_keys_core::wrap::needs_rewrap(blob).map_err(thrown_wrap)
 }
+
+fn thrown_seal(error: hmmly_keys_core::seal::Error) -> JsValue {
+    JsValue::from_str(error.code())
+}
+
+/// Generate a P-256 sealing keypair: `{ privateKey: Uint8Array (PKCS#8), publicKey: Uint8Array (raw, 65 bytes) }`.
+/// The private key is plain bytes in JavaScript memory, which cannot be wiped: services that must hold a key
+/// only in RAM should use the native Rust API.
+#[wasm_bindgen]
+pub fn generate_sealing_keypair() -> Result<JsValue, JsValue> {
+    let (private_key, public_key) = hmmly_keys_core::seal::generate_keypair().map_err(thrown_seal)?;
+    let result = Object::new();
+    Reflect::set(&result, &"privateKey".into(), &js_sys::Uint8Array::from(private_key.as_slice()))?;
+    Reflect::set(&result, &"publicKey".into(), &js_sys::Uint8Array::from(public_key.as_slice()))?;
+    Ok(result.into())
+}
+
+/// Seal `plaintext` to a recipient's raw 65-byte P-256 public key, bound to `context` (mandatory, at most 1 KiB).
+/// Anyone with the public key can seal; the sender is not authenticated. Throws `BAD_PUBLIC_KEY`, `EMPTY_CONTEXT`,
+/// `TOO_LARGE` (plaintext over 8 MiB or context over 1 KiB) or `RNG_FAILED`.
+#[wasm_bindgen]
+pub fn seal_to_key(recipient_public: &[u8], plaintext: &[u8], context: &[u8]) -> Result<Vec<u8>, JsValue> {
+    hmmly_keys_core::seal::seal(recipient_public, plaintext, context).map_err(thrown_seal)
+}
+
+/// Open sealed data with the recipient's PKCS#8 private key and the same `context`. Throws `BAD_PRIVATE_KEY`,
+/// `BAD_SEALED`, `EMPTY_CONTEXT`, `TOO_LARGE`, or `DECRYPT_FAILED` (wrong key, wrong context or altered data).
+#[wasm_bindgen]
+pub fn open_sealed(recipient_private: &[u8], sealed: &[u8], context: &[u8]) -> Result<Vec<u8>, JsValue> {
+    hmmly_keys_core::seal::open(recipient_private, sealed, context).map(|plain| plain.to_vec()).map_err(thrown_seal)
+}

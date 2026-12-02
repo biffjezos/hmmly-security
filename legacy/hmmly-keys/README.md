@@ -6,6 +6,7 @@ Key fingerprints (safety numbers) and key-change pins for end-to-end encrypted a
 client. Public repository. **Pre-release, no license yet.** Reviewed only by AI agents; a human review is welcome.
 
 - Part B2 (implemented, 0.1.0): fingerprints and pins. Spec and known-answer vectors: [`docs/design-b2.md`](docs/design-b2.md).
+- Sealed box (HPKE public-key encryption to a P-256 key, 0.4.0): [`docs/design-seal.md`](docs/design-seal.md).
 - Part B1 (password-wrapped private key, `hw1`): implemented, pre-release: [`docs/design-b1.md`](docs/design-b1.md). A human cryptographic review is welcome and has not been done.
 
 See [`API.md`](API.md) for the consumer contract, [`CHANGELOG.md`](CHANGELOG.md), `ci/README.md` for CI and releases.

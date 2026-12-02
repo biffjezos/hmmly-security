@@ -1,4 +1,4 @@
-# hmmly-keys API (0.3.0-pre: B2 and B1)
+# hmmly-keys API (0.4.0-pre: B2, B1 and sealed box)
 
 > **Review status:** reviewed only by AI agents (the three project agents, with independent re-implementations of the test vectors). There has been **no independent human cryptographic review**. The formats `hk1` (pins) and `hw1` (wrapped key) are provisional and may change.
 
@@ -25,3 +25,14 @@ application validates key format and stores pins (opaque strings, per viewer). S
 Errors (exact strings): `EMPTY_ACCOUNT`, `EMPTY_PASSWORD`, `EMPTY_KEY`, `KEY_TOO_LARGE`, `BAD_EXPORT_KEY`, `BAD_BLOB`,
 `PARAMS_BELOW_MINIMUM`, `PARAMS_ABOVE_MAXIMUM`, `DECRYPT_FAILED`, `RNG_FAILED`, `INPUT_TOO_LARGE`, `INTERNAL`. Account at most 1024 bytes, password at most 4096. After migration never fall back to the legacy blob. The application must make the new blob and
 the new OPAQUE record one atomic update on a password change (design-b1.md section 6).
+
+## Sealed box (pre-release, AI-reviewed only; see `docs/design-seal.md`)
+- `generate_sealing_keypair() -> { privateKey: Uint8Array /*PKCS#8*/, publicKey: Uint8Array /*raw 65*/ }`
+- `seal_to_key(recipientPublic: Uint8Array /*raw 65*/, plaintext: Uint8Array, context: Uint8Array) -> Uint8Array` — `context` is mandatory (1-1024 bytes) and domain-separates; plaintext up to 8 MiB; output = 82 + plaintext bytes.
+- `open_sealed(recipientPrivate: Uint8Array /*PKCS#8*/, sealed: Uint8Array, context: Uint8Array) -> Uint8Array`
+
+Errors (exact strings): `BAD_PUBLIC_KEY`, `BAD_PRIVATE_KEY`, `BAD_SEALED`, `DECRYPT_FAILED`, `TOO_LARGE`, `EMPTY_CONTEXT`, `RNG_FAILED`, `INTERNAL`.
+Anyone with the public key can seal: authenticate the sender and the recipient key yourself, and put a nonce in `context`.
+
+Native Rust (services): depend on the tag, `hmmly-keys-core = { git = "https://github.com/biffjezos/hmmly-keys", tag = "v0.4.0" }`,
+then `hmmly_keys_core::seal::{generate_keypair, seal, open}` (private material is returned in `Zeroizing` types).

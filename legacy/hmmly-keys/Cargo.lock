@@ -307,7 +307,7 @@ dependencies = [
 
 [[package]]
 name = "hmmly-keys-core"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "aes-gcm",
  "argon2",
@@ -322,7 +322,7 @@ dependencies = [
 
 [[package]]
 name = "hmmly-keys-wasm"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "getrandom",
  "hmmly-keys-core",

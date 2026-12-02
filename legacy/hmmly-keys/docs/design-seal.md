@@ -2,7 +2,7 @@
 
 > **Review status:** reviewed only by AI agents (the project agents; the construction is the standard HPKE, RFC 9180, and is checked against the official test vector and two independent implementations). There has been **no independent human cryptographic review**. The format is provisional and may change.
 
-**Status:** implemented in 0.4.0 at the request of the first consumer (approved by the owner on 2026-12-02).
+**Status:** the sealed box is in 0.4.0 and `derive_sealing_keypair` (section 4b) in 0.4.1, implemented at the request of the first consumer (approved by the owner on 2026-12-02).
 
 ## 1. What it is, and what it is not
 Public-key encryption to a P-256 key: anyone holding the recipient's public key can encrypt a message that only the

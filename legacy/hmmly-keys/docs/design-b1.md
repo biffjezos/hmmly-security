@@ -120,5 +120,5 @@ accepts. The reviewer should confirm. Salt is used both as the Argon2id salt and
 
 ## 9. Exit criteria before the first tag
 Spec review by hmmly-auth (done; its findings S1, S2, I1, I2, I3 are fixed here); a second independent implementation of the vectors written from this text (done twice: `second-impl-b1.py` by hmmly-auth and bbn's own); the fuzz and
-tamper tests passing; calibration of login plus unlock time on a ~2022 mid-range phone and iOS Safari (OPAQUE's own
+tamper tests passing; calibration of login plus unlock time (done 2026-12-02 by the owner on a Redmi 25028RN03L, 4 GB RAM: registration and login with the 128 MiB parameters worked without problems; iOS Safari is **untested**, postponed by the owner because no iPhone is available, and is not a gate) (OPAQUE's own
 Argon2id runs at login too, so the budget is the sum); a human cryptographic review remains welcome but is not a gate.

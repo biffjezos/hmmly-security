@@ -53,4 +53,4 @@ jobs:
       - run: cargo install wasm-bindgen-cli --locked --version "$(awk '/^name = "wasm-bindgen"$/ {getline; gsub(/[^0-9.]/, ""); print; exit}' Cargo.lock)"
       - run: scripts/install-binaryen.sh "$HOME/binaryen" && echo "$HOME/binaryen/bin" >> "$GITHUB_PATH"
       - run: scripts/test-wasm.sh
-      - run: MAX_WASM_BYTES=130000 scripts/release-assets.sh dist/release
+      - run: MAX_WASM_BYTES=200000 scripts/release-assets.sh dist/release

@@ -1,4 +1,4 @@
-# hmmly-keys API (0.5.0-pre: B2, B1 and sealed box)
+# hmmly-keys API (0.5.1-pre: B2, B1 and sealed box)
 
 > **Review status:** reviewed only by AI agents (the three project agents, with independent re-implementations of the test vectors). There has been **no independent human cryptographic review**. The formats `hk1` (pins) and `hw1` (wrapped key) are provisional and may change.
 
@@ -37,5 +37,5 @@ the new OPAQUE record one atomic update on a password change (design-b1.md secti
 Errors (exact strings): `BAD_PUBLIC_KEY`, `BAD_PRIVATE_KEY`, `BAD_SEALED`, `DECRYPT_FAILED`, `TOO_LARGE`, `EMPTY_CONTEXT`, `EMPTY_LABEL`, `RNG_FAILED`, `INTERNAL`.
 Anyone with the public key can seal: authenticate the sender and the recipient key yourself, and put a nonce in `context`.
 
-Native Rust (services): depend on the tag, `hmmly-keys-core = { git = "https://github.com/biffjezos/hmmly-keys", tag = "v0.4.1" }`,
+Native Rust (services): depend on the tag, `hmmly-keys-core = { git = "https://github.com/biffjezos/hmmly-keys", tag = "v0.5.1" }`,
 then `hmmly_keys_core::seal::{generate_keypair, seal, open}` (private material is returned in `Zeroizing` types).

@@ -8,7 +8,7 @@
 use aes_gcm::aead::{Aead, KeyInit, Payload};
 use aes_gcm::{Aes256Gcm, Nonce};
 use hkdf::Hkdf;
-use p256::elliptic_curve::sec1::ToEncodedPoint;
+use p256::elliptic_curve::sec1::ToSec1Point;
 use p256::pkcs8::{DecodePrivateKey, EncodePrivateKey};
 use p256::{PublicKey, SecretKey};
 use sha2::Sha256;
@@ -144,7 +144,7 @@ fn info(context: &[u8]) -> Result<Vec<u8>, Error> {
 }
 
 fn public_bytes(key: &PublicKey) -> Result<[u8; POINT_LEN], Error> {
-    key.to_encoded_point(false).as_bytes().try_into().map_err(|_| Error::Internal)
+    key.to_sec1_point(false).as_bytes().try_into().map_err(|_| Error::Internal)
 }
 
 /// Parse an uncompressed P-256 point (exactly 65 bytes, prefix `0x04`); the curve check rejects points off the curve.

@@ -2,6 +2,10 @@
 
 > **Review status:** reviewed only by AI agents (the three project agents, with independent re-implementations of the test vectors). There has been **no independent human cryptographic review**. The formats `hk1` (pins) and `hw1` (wrapped key) are provisional and may change.
 
+## 0.5.1 (pre-release)
+- **Security:** `p256` 0.13 -> 0.14 (and with it `crypto-bigint` 0.5.5 -> 0.7.11) to fix RUSTSEC-2026-0387, "multiple timing variability issues in operations intended to be constant-time" (fixed in crypto-bigint >= 0.7.6). `cargo deny check` fails on v0.4.0 to v0.5.0; use 0.5.1. The seal and key-derivation paths do handle secret scalars through `p256`, so the upgrade was preferred over an ignore. The advisory depends on compiler and CPU, and this repo has no way to measure the timing of the real build; the fix removes the identified branches upstream. Only one source line changed (`ToEncodedPoint` -> `ToSec1Point`); all vectors, the RFC 9180 vector and the cross-checks pass unchanged, wire formats are unchanged. **MSRV raised from 1.85 to 1.87** (crypto-bigint 0.7.11 requires it). wasm 174,430 -> 194,581 bytes (budget 200,000).
+- Process note: the `cargo deny check` release step was not run for 0.4.0 to 0.5.0 and should have caught this; it now runs before every release.
+
 ## 0.5.0 (pre-release)
 - **Breaking (WASM):** `wrap_private_key` and `unwrap_private_key` now overwrite their secret inputs (`privateKey`, `password`, `exportKey`) with zeros before returning, also on error, in the WASM memory and in the caller's arrays; pass copies to keep them. Request from the app for a locked/unlocked session: `unwrap_private_key` is documented as the standalone, stateless unlock call. Argon2id memory is now zeroed on drop (`argon2` `zeroize` feature); output bytes unchanged, all vectors pass. Residual copy of the returned key in WASM memory is documented in API.md. Non-extractable WebCrypto lock pattern documented and covered by the smoke test; no new export.
 

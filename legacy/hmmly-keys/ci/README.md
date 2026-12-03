@@ -7,7 +7,7 @@ owner copies them and creates tags and releases in the web UI:
     mkdir -p .github/workflows && cp ci/workflows/*.yml .github/workflows/
 
 Status: neither workflow is enabled yet.
-- `ci.yml`: fmt, plain build, clippy, tests, docs, MSRV (1.85), `cargo deny`, size-budgeted pinned wasm build + Node smoke test.
+- `ci.yml`: fmt, plain build, clippy, tests, docs, MSRV (1.87), `cargo deny`, size-budgeted pinned wasm build + Node smoke test.
 - `release.yml`: on a published release, rebuild with the pinned tools, attach the files plus `SHA256SUMS`, `SRI`,
   `BUILD-INFO`, and publish a Sigstore build-provenance attestation. Run it once with "Run workflow" first; only a
   tag made after the workflow file exists is built and attested.

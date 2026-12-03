@@ -14,7 +14,8 @@ go to its owner as GitHub issues or messages) and the first consumer (bbn).
 - Do not depend on hmmly-auth or opaque-ke. B1 is pre-release and reviewed only by AI agents; a human cryptographic review is welcome, not yet done (not a release gate; say so in docs).
 - Before every commit: `cargo fmt`, `cargo clippy --workspace --all-targets --all-features --locked -- -D warnings`,
   `cargo test --workspace --all-features`, plain `cargo build --workspace --locked`, `cargo doc`, `scripts/test-wasm.sh`.
-- Before a release: `cargo deny check`, `scripts/release-assets.sh`, `cargo +1.85.0 check --workspace --locked`.
+- Before a release: `cargo deny check`, `scripts/release-assets.sh`, `cargo +1.87.0 check --workspace --locked`.
+- Dependency state: two RustCrypto digest generations coexist since 0.5.1 (our hkdf 0.12 / sha2 0.10 versus digest 0.11 and hkdf 0.13 pulled in by p256 0.14). Temporary: remove it when our own hkdf and sha2 move to the 0.13 / 0.11 line (check at every dependency update). wasm budget is 200,000 B and 0.5.1 is 194,581 B: any new dependency needs a size decision.
 - Consumers pin tags. The bot cannot push `.github/workflows` or tags: the owner copies `ci/workflows/*` and tags in the web UI.
 - Rebase onto main before pushing, never force. No secrets in this public repo.
 

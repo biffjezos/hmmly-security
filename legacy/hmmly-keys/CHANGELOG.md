@@ -2,6 +2,9 @@
 
 > **Review status:** reviewed only by AI agents (the three project agents, with independent re-implementations of the test vectors). There has been **no independent human cryptographic review**. The formats `hk1` (pins) and `hw1` (wrapped key) are provisional and may change.
 
+## 0.5.0 (pre-release)
+- **Breaking (WASM):** `wrap_private_key` and `unwrap_private_key` now overwrite their secret inputs (`privateKey`, `password`, `exportKey`) with zeros before returning, also on error, in the WASM memory and in the caller's arrays; pass copies to keep them. Request from the app for a locked/unlocked session: `unwrap_private_key` is documented as the standalone, stateless unlock call. Argon2id memory is now zeroed on drop (`argon2` `zeroize` feature); output bytes unchanged, all vectors pass. Residual copy of the returned key in WASM memory is documented in API.md. Non-extractable WebCrypto lock pattern documented and covered by the smoke test; no new export.
+
 ## 0.4.1 (pre-release)
 - `derive_sealing_keypair(account_private, label)` (Rust `seal::derive_sealing_keypair`, WASM export of the same name, error `EMPTY_LABEL`): a deterministic, one-way sealing key derived from the account key, so one static key does not serve two protocols; seal to the derived key, never to the account key. Spec `docs/design-seal.md` section 4b, vectors D1-D3. Sealed-box API unchanged. wasm 173,231 bytes.
 

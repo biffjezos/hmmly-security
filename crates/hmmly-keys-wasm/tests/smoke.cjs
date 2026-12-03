@@ -44,6 +44,9 @@ throwsCode(() => wasm.observe_key('hk1:zz:u', 'alice-id', 'bob-id', keyB), 'BAD_
 throwsCode(() => wasm.observe_key(null, 'alice-id', 'bob-id', new Uint8Array()), 'EMPTY_KEY');
 
 // ---- B1: password-wrapped private key (docs/design-b1.md) ----
+// The wasm calls overwrite their secret inputs, so the helpers hand them copies.
+const unwrapKey = (blob, p, e, a) => wasm.unwrap_private_key(blob, p.slice(), e.slice(), a);
+const wrapKey = (k, p, e, a) => wasm.wrap_private_key(k.slice(), p.slice(), e.slice(), a);
 const pkcs8 = range(1, 138);
 const exportKey = range(0, 63);
 const pw = enc.encode('correct horse battery staple');
@@ -56,29 +59,44 @@ for (const name of ['wrap_private_key', 'unwrap_private_key', 'blob_needs_rewrap
   assert.equal(typeof wasm[name], 'function', `missing export ${name}`);
 }
 // Known-answer blobs made by the Python reference open through the real WASM.
-assert.deepEqual(wasm.unwrap_private_key(W2, pw, exportKey, 'alice-id'), pkcs8);
-assert.deepEqual(wasm.unwrap_private_key(W6, enc.encode('pässwörd-日本'), exportKey, 'zoë-ü'), pkcs8);
+assert.deepEqual(unwrapKey(W2, pw, exportKey, 'alice-id'), pkcs8);
+assert.deepEqual(unwrapKey(W6, enc.encode('pässwörd-日本'), exportKey, 'zoë-ü'), pkcs8);
 assert.equal(wasm.blob_needs_rewrap(W2), true);
 assert.equal(wasm.blob_needs_rewrap(W1), true); // 64 MiB, t=3: below the current 128 MiB
 assert.equal(wasm.blob_needs_rewrap(W7), false);
-assert.deepEqual(wasm.unwrap_private_key(W7, pw, exportKey, 'alice-id'), pkcs8);
-throwsCode(() => wasm.unwrap_private_key(W2, pw, exportKey, 'bob-id'), 'DECRYPT_FAILED');
-throwsCode(() => wasm.unwrap_private_key(W2, enc.encode('wrong'), exportKey, 'alice-id'), 'DECRYPT_FAILED');
-throwsCode(() => wasm.unwrap_private_key('hw1:AAAA', pw, exportKey, 'alice-id'), 'BAD_BLOB');
-throwsCode(() => wasm.unwrap_private_key('nonsense', pw, exportKey, 'alice-id'), 'BAD_BLOB');
+assert.deepEqual(unwrapKey(W7, pw, exportKey, 'alice-id'), pkcs8);
+throwsCode(() => unwrapKey(W2, pw, exportKey, 'bob-id'), 'DECRYPT_FAILED');
+throwsCode(() => unwrapKey(W2, enc.encode('wrong'), exportKey, 'alice-id'), 'DECRYPT_FAILED');
+throwsCode(() => unwrapKey('hw1:AAAA', pw, exportKey, 'alice-id'), 'BAD_BLOB');
+throwsCode(() => unwrapKey('nonsense', pw, exportKey, 'alice-id'), 'BAD_BLOB');
 
 // Random wrap: round trip, fresh salt/nonce each time, current parameters.
 const t0 = Date.now();
-const a = wasm.wrap_private_key(pkcs8, pw, exportKey, 'alice-id');
-const b = wasm.wrap_private_key(pkcs8, pw, exportKey, 'alice-id');
+const a = wrapKey(pkcs8, pw, exportKey, 'alice-id');
+const b = wrapKey(pkcs8, pw, exportKey, 'alice-id');
 assert.notEqual(a, b);
-assert.deepEqual(wasm.unwrap_private_key(a, pw, exportKey, 'alice-id'), pkcs8);
+assert.deepEqual(unwrapKey(a, pw, exportKey, 'alice-id'), pkcs8);
 assert.equal(wasm.blob_needs_rewrap(a), false);
 console.log(`wrap x2 + unwrap: ${Date.now() - t0} ms (128 MiB Argon2id, Node)`);
-throwsCode(() => wasm.wrap_private_key(pkcs8, pw, exportKey.slice(1), 'alice-id'), 'BAD_EXPORT_KEY');
-throwsCode(() => wasm.wrap_private_key(new Uint8Array(), pw, exportKey, 'alice-id'), 'EMPTY_KEY');
-throwsCode(() => wasm.wrap_private_key(pkcs8, new Uint8Array(), exportKey, 'alice-id'), 'EMPTY_PASSWORD');
-throwsCode(() => wasm.wrap_private_key(pkcs8, pw, exportKey, ''), 'EMPTY_ACCOUNT');
+throwsCode(() => wrapKey(pkcs8, pw, exportKey.slice(1), 'alice-id'), 'BAD_EXPORT_KEY');
+throwsCode(() => wrapKey(new Uint8Array(), pw, exportKey, 'alice-id'), 'EMPTY_KEY');
+throwsCode(() => wrapKey(pkcs8, new Uint8Array(), exportKey, 'alice-id'), 'EMPTY_PASSWORD');
+throwsCode(() => wrapKey(pkcs8, pw, exportKey, ''), 'EMPTY_ACCOUNT');
+
+// Secret inputs are overwritten by the call itself (wasm copy and caller's array), on success and on error.
+{
+  const p = pw.slice(), e = exportKey.slice();
+  assert.deepEqual(wasm.unwrap_private_key(W7, p, e, 'alice-id'), pkcs8);
+  assert.ok(p.every((x) => x === 0) && e.every((x) => x === 0), 'unwrap must wipe password and export key');
+  const p2 = pw.slice(), e2 = exportKey.slice();
+  throwsCode(() => wasm.unwrap_private_key(W7, p2, e2, 'bob-id'), 'DECRYPT_FAILED');
+  assert.ok(p2.every((x) => x === 0) && e2.every((x) => x === 0), 'unwrap must wipe on error');
+  const k = pkcs8.slice(), p3 = pw.slice(), e3 = exportKey.slice();
+  wasm.wrap_private_key(k, p3, e3, 'alice-id');
+  assert.ok([k, p3, e3].every((x) => x.every((v) => v === 0)), 'wrap must wipe key, password and export key');
+  const e4 = exportKey.slice(1);
+  throwsCode(() => wasm.wrap_private_key(pkcs8.slice(), pw.slice(), e4, 'alice-id'), 'BAD_EXPORT_KEY');
+}
 
 // Independent cross-check of HKDF-SHA256 and AES-256-GCM against the platform's WebCrypto, using the Argon2id
 // output of the Python reference for W2 (Node has no Argon2): derive the wrap key and decrypt the blob.
@@ -172,6 +190,21 @@ for (const name of ['generate_sealing_keypair', 'seal_to_key', 'open_sealed']) {
   await importPub(gen.publicKey);
   assert.deepEqual(wasm.open_sealed(gen.privateKey, await refSeal(gen.publicKey, msg, ctx), ctx), msg);
   assert.deepEqual(await refOpen(gen.privateKey, gen.publicKey, wasm.seal_to_key(gen.publicKey, msg, ctx), ctx), msg);
+
+  // Unlock pattern: unwrap, import as a NON-EXTRACTABLE WebCrypto key, wipe the JS copy; the key still works.
+  {
+    const blob = wasm.wrap_private_key(gen.privateKey.slice(), pw.slice(), exportKey.slice(), 'alice-id');
+    const bytes = wasm.unwrap_private_key(blob, pw.slice(), exportKey.slice(), 'alice-id');
+    const locked = await subtle.importKey('pkcs8', bytes, { name: 'ECDH', namedCurve: 'P-256' }, false, ['deriveBits']);
+    bytes.fill(0);
+    assert.equal(locked.extractable, false);
+    await assert.rejects(() => subtle.exportKey('pkcs8', locked));
+    const peer = await subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits']);
+    const viaLocked = Buffer.from(await subtle.deriveBits({ name: 'ECDH', public: peer.publicKey }, locked, 256));
+    const viaPlain = Buffer.from(await subtle.deriveBits({ name: 'ECDH', public: peer.publicKey },
+      await subtle.importKey('pkcs8', gen.privateKey, { name: 'ECDH', namedCurve: 'P-256' }, false, ['deriveBits']), 256));
+    assert.deepEqual(viaLocked, viaPlain);
+  }
 
   // Context, recipient, tamper and curve checks through the real WASM.
   throwsCode(() => wasm.open_sealed(privPkcs8, sealedByWasm, enc.encode('bbn/headshot/v1/bob-id')), 'DECRYPT_FAILED');

@@ -5,6 +5,7 @@
 use hmmly_keys_core::{Error, KeyRef, Observation};
 use js_sys::{Object, Reflect};
 use wasm_bindgen::prelude::*;
+use zeroize::Zeroize;
 
 fn thrown(error: Error) -> JsValue {
     JsValue::from_str(error.code())
@@ -64,22 +65,39 @@ fn thrown_wrap(error: hmmly_keys_core::wrap::Error) -> JsValue {
 
 /// Wrap a private key (PKCS#8 bytes) with the password (UTF-8 bytes) and the 64-byte OPAQUE export key, bound to
 /// `account`. Salt and nonce are generated inside from the OS RNG. Returns the blob string (`hw1:` + base64).
+/// `private_key`, `password` and `export_key` are overwritten with zeros before the call returns, also on error
+/// (both the copy inside the WASM memory and the caller's `Uint8Array`); pass copies to keep them.
 /// Throws `EMPTY_ACCOUNT`, `EMPTY_PASSWORD`, `EMPTY_KEY`, `KEY_TOO_LARGE`, `BAD_EXPORT_KEY` or `RNG_FAILED`.
 #[wasm_bindgen]
 pub fn wrap_private_key(
-    private_key: &[u8],
-    password: &[u8],
-    export_key: &[u8],
+    private_key: &mut [u8],
+    password: &mut [u8],
+    export_key: &mut [u8],
     account: &str,
 ) -> Result<String, JsValue> {
-    hmmly_keys_core::wrap::wrap(private_key, password, export_key, account).map_err(thrown_wrap)
+    let result = hmmly_keys_core::wrap::wrap(private_key, password, export_key, account);
+    private_key.zeroize();
+    password.zeroize();
+    export_key.zeroize();
+    result.map_err(thrown_wrap)
 }
 
-/// Unwrap a blob. Throws `BAD_BLOB`, `PARAMS_BELOW_MINIMUM` or `PARAMS_ABOVE_MAXIMUM` (before any key derivation),
+/// Unwrap a blob. This is also the unlock call: it needs no earlier call and keeps no state. `password` and
+/// `export_key` are overwritten with zeros before the call returns, also on error (the copy inside the WASM memory
+/// and the caller's `Uint8Array`). The returned PKCS#8 bytes are the caller's to import and wipe; one freed copy
+/// stays in the WASM memory until it is overwritten. Throws `BAD_BLOB`, `PARAMS_BELOW_MINIMUM` or `PARAMS_ABOVE_MAXIMUM` (before any key derivation),
 /// the input errors above, or `DECRYPT_FAILED` for a wrong password, export key or account or an altered blob.
 #[wasm_bindgen]
-pub fn unwrap_private_key(blob: &str, password: &[u8], export_key: &[u8], account: &str) -> Result<Vec<u8>, JsValue> {
-    hmmly_keys_core::wrap::unwrap(blob, password, export_key, account).map(|key| key.to_vec()).map_err(thrown_wrap)
+pub fn unwrap_private_key(
+    blob: &str,
+    password: &mut [u8],
+    export_key: &mut [u8],
+    account: &str,
+) -> Result<Vec<u8>, JsValue> {
+    let result = hmmly_keys_core::wrap::unwrap(blob, password, export_key, account);
+    password.zeroize();
+    export_key.zeroize();
+    result.map(|key| key.to_vec()).map_err(thrown_wrap)
 }
 
 /// Whether a valid blob uses weaker parameters than the current ones and should be re-wrapped at the next login.

@@ -1,4 +1,4 @@
-# hmmly-keys API (0.4.1-pre: B2, B1 and sealed box)
+# hmmly-keys API (0.5.0-pre: B2, B1 and sealed box)
 
 > **Review status:** reviewed only by AI agents (the three project agents, with independent re-implementations of the test vectors). There has been **no independent human cryptographic review**. The formats `hk1` (pins) and `hw1` (wrapped key) are provisional and may change.
 
@@ -17,9 +17,11 @@ application validates key format and stores pins (opaque strings, per viewer). S
 `docs/design-b2.md`.
 
 ## B1: wrapped private key (pre-release, reviewed only by AI agents; see `docs/design-b1.md`)
-- `wrap_private_key(privateKey: Uint8Array, password: Uint8Array, exportKey: Uint8Array /*64*/, account: string) -> string` — returns an `hw1:` blob. Salt and nonce are generated inside; there is no way to supply them.
+- `wrap_private_key(privateKey: Uint8Array, password: Uint8Array, exportKey: Uint8Array /*64*/, account: string) -> string` — returns an `hw1:` blob. **`privateKey`, `password` and `exportKey` are overwritten with zeros by the call** (also on error); pass copies if you still need them. Salt and nonce are generated inside; there is no way to supply them.
 - Passwords are used byte for byte: normalize them to Unicode NFC (not NFKC) in the application, identically for OPAQUE and here.
-- `unwrap_private_key(blob, password, exportKey, account) -> Uint8Array` — PKCS#8 bytes. Parameter limits are checked before any work.
+- `unwrap_private_key(blob, password, exportKey, account) -> Uint8Array` — PKCS#8 bytes. Parameter limits are checked before any work. This is also the **unlock** call: standalone, no state kept, and it needs the password as well as the fresh export key (the password is what Argon2id protects; an export-key-only unlock is deliberately not offered). `password` and `exportKey` are overwritten with zeros by the call, also on error.
+- **Memory after a call:** the WASM keeps no key between calls. Inside the call, the derived keys and the Argon2id memory are zeroed when dropped. The glue's copies of the inputs are zeroed by the call itself (that is why the caller's arrays end up zero). The one thing the library cannot wipe is the glue's copy of the returned PKCS#8 bytes: one freed copy stays in WASM memory until later allocations overwrite it, and the returned `Uint8Array` is yours to wipe (`fill(0)`).
+- **Lock pattern (no library call needed):** `const k = await crypto.subtle.importKey('pkcs8', bytes, { name: 'ECDH', namedCurve: 'P-256' }, false, ['deriveBits']); bytes.fill(0);` gives a non-extractable key that structured-clones into IndexedDB. Keep it there only with an expiry the application enforces, and treat it as a capability: script running in your origin can still use it (not read it) while it exists. The smoke test covers this pattern.
 - `blob_needs_rewrap(blob) -> boolean` — re-wrap at the next login when true.
 
 Errors (exact strings): `EMPTY_ACCOUNT`, `EMPTY_PASSWORD`, `EMPTY_KEY`, `KEY_TOO_LARGE`, `BAD_EXPORT_KEY`, `BAD_BLOB`,

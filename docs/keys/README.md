@@ -14,7 +14,7 @@ See [`API.md`](API.md) for the consumer contract, [`CHANGELOG.md`](CHANGELOG.md)
 ## Build and test
     cargo test --workspace
     cargo test -p hmmly-keys-core --features deterministic   # B1 vectors (needs the feature)
-    scripts/test-wasm.sh                 # compiled wasm under Node (needs wasm-bindgen CLI matching Cargo.lock)
+    scripts/test-wasm.sh hmmly-keys-wasm               # compiled wasm under Node (needs wasm-bindgen CLI matching Cargo.lock)
     scripts/install-binaryen.sh          # pinned wasm-opt
-    scripts/release-assets.sh            # wasm + glue + SHA256SUMS + SRI + BUILD-INFO (clean tree)
-    scripts/verify-release.sh SHA256SUMS # rebuild and compare
+    scripts/release-assets.sh hmmly-keys-wasm          # wasm + glue + SHA256SUMS + SRI + BUILD-INFO (clean tree)
+    scripts/verify-release.sh hmmly-keys-wasm SHA256SUMS # rebuild and compare

@@ -1,0 +1,12 @@
+# Changelog
+
+One release train for all crates. Per-crate history before the merge: `docs/auth/CHANGELOG.md` (last 0.6.0),
+`docs/keys/CHANGELOG.md` (last 0.5.1), `docs/verification/CHANGELOG.md` (last 0.1.2).
+
+## Unreleased (0.7.0)
+- The three repositories are merged into this workspace with their history. No crate API changed.
+- All crates share one version, one MSRV (1.91; was 1.87 keys, 1.88 auth, 1.91 verification), one lint table, one lockfile.
+- `hmmly-verification-core` takes `hmmly-keys-core` and `hmmly-auth-core` from the workspace, not from git tags.
+- Constant `Duration`s use `from_mins`/`from_hours` (clippy `duration_suboptimal_units` at MSRV 1.91); same values.
+- Consequences for consumers: the dependency source is `hmmly-security` (tag `v0.7.0`); the browser clients are rebuilt
+  from a merged `Cargo.lock`, so their SHA256SUMS differ from 0.6.0 / 0.5.1 even though the code is unchanged.

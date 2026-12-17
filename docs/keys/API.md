@@ -3,7 +3,7 @@
 > **Review status:** reviewed only by AI agents (the three project agents, with independent re-implementations of the test vectors). There has been **no independent human cryptographic review**. The formats `hk1` (pins) and `hw1` (wrapped key) are provisional and may change.
 
 Consumers pin a git tag, vendor the release files (`hmmly_keys_wasm_bg.wasm`, `hmmly_keys_wasm.js`, `.d.ts`), check
-`SHA256SUMS`/`SRI`, and may rebuild with `scripts/verify-release.sh`. No inline script, no eval; needs `wasm-unsafe-eval`.
+`SHA256SUMS`/`SRI`, and may rebuild with `scripts/verify-release.sh hmmly-keys-wasm`. No inline script, no eval; needs `wasm-unsafe-eval`.
 Initialize with the glue's default export (`await init(url)`), then call:
 
 - `fingerprint(ownAccount: string, ownKey: Uint8Array, theirAccount: string, theirKey: Uint8Array) -> string` — 8 groups of 4 digits.
@@ -37,5 +37,5 @@ the new OPAQUE record one atomic update on a password change (design-b1.md secti
 Errors (exact strings): `BAD_PUBLIC_KEY`, `BAD_PRIVATE_KEY`, `BAD_SEALED`, `DECRYPT_FAILED`, `TOO_LARGE`, `EMPTY_CONTEXT`, `EMPTY_LABEL`, `RNG_FAILED`, `INTERNAL`.
 Anyone with the public key can seal: authenticate the sender and the recipient key yourself, and put a nonce in `context`.
 
-Native Rust (services): depend on the tag, `hmmly-keys-core = { git = "https://github.com/biffjezos/hmmly-keys", tag = "v0.5.1" }`,
+Native Rust (services): depend on the tag, `hmmly-keys-core = { git = "https://github.com/biffjezos/hmmly-security", tag = "v0.7.0" }`,
 then `hmmly_keys_core::seal::{generate_keypair, seal, open}` (private material is returned in `Zeroizing` types).

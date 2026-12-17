@@ -3,9 +3,9 @@
 What a consumer needs. Pin a tag:
 
 ```toml
-hmmly-auth-core   = { git = "https://github.com/biffjezos/hmmly-auth", tag = "v0.6.0" }
-hmmly-auth-opaque = { git = "https://github.com/biffjezos/hmmly-auth", tag = "v0.6.0" }
-hmmly-auth-axum   = { git = "https://github.com/biffjezos/hmmly-auth", tag = "v0.6.0" }
+hmmly-auth-core   = { git = "https://github.com/biffjezos/hmmly-security", tag = "v0.7.0" }
+hmmly-auth-opaque = { git = "https://github.com/biffjezos/hmmly-security", tag = "v0.7.0" }
+hmmly-auth-axum   = { git = "https://github.com/biffjezos/hmmly-security", tag = "v0.7.0" }
 ```
 `hmmly-auth-opaque` has features `server` (default), `conformance`. Use `default-features = false` for the client only.
 
@@ -168,7 +168,7 @@ Stores you implement (native `async fn`, no `dyn`):
 
 ## Browser (`hmmly-auth-wasm`)
 
-Build with `scripts/build-wasm.sh [out-dir]` (needs `wasm-bindgen` CLI matching `Cargo.lock`, and `wasm-opt` from binaryen; it checks the version and says what to install). It runs cargo (release), `wasm-bindgen` with the name section removed, then `wasm-opt -Oz`. Options: `WASM_TARGET` (`web` default), `WASM_FEATURES=panic-hook` (readable panic messages, about 2 KB larger), `MAX_WASM_BYTES` (fail above a budget). Skipping the script and running a plain `wasm-bindgen` leaves the name section in and more than doubles the size (0.1.0: 310,966 bytes; 0.1.1 via the script: 129,896).
+Build with `scripts/build-wasm.sh hmmly-auth-wasm [out-dir]` (needs `wasm-bindgen` CLI matching `Cargo.lock`, and `wasm-opt` from binaryen; it checks the version and says what to install). It runs cargo (release), `wasm-bindgen` with the name section removed, then `wasm-opt -Oz`. Options: `WASM_TARGET` (`web` default), `WASM_FEATURES=panic-hook` (readable panic messages, about 2 KB larger), `MAX_WASM_BYTES` (fail above a budget). Skipping the script and running a plain `wasm-bindgen` leaves the name section in and more than doubles the size (0.1.0: 310,966 bytes; 0.1.1 via the script: 129,896).
 
 Exports: `init()`, `set_password_policy(min, max?)`, `set_password_denylist(callback | null)`, `register_start(password: Uint8Array) -> string`, `register_finish(password, serverResponse) -> string`, `register_finish_with_key(password, serverResponse) -> { upload, exportKey }`, `login_start(password) -> string`, `login_finish(password, serverResponse) -> { finalization, exportKey }`. A wrong password throws `"Incorrect password."`. `init()` installs the panic hook only when built with the `panic-hook` feature.
 
@@ -199,7 +199,7 @@ set_password_denylist((pw) => commonPasswords.has(pw));   // optional; return tr
 Each release publishes the built files together with `SHA256SUMS` (sha256 of every file), `SRI` (sha384 integrity values) and `BUILD-INFO` (commit, `Cargo.lock` hash, rustc, wasm-bindgen and binaryen versions; no dates).
 
 - **Use the hashes in the page.** `<script type="module" src="hmmly_auth_wasm.js" integrity="sha384-...">` and `fetch(url, { integrity: "sha384-..." })` for the wasm, with the values from `SRI`.
-- **Rebuild and compare.** On the tagged commit, with the pinned tools, `scripts/verify-release.sh path/to/SHA256SUMS` rebuilds the client and fails if any file differs. The build is independent of the directory it runs in (tested: the same sources built from a different path give byte-identical files). It depends on the exact compiler (`rust-toolchain.toml`), `Cargo.lock` (which pins wasm-bindgen; the script checks the CLI version) and the pinned binaryen (`scripts/toolchain.env`, installed with `scripts/install-binaryen.sh`).
+- **Rebuild and compare.** On the tagged commit, with the pinned tools, `scripts/verify-release.sh hmmly-auth-wasm path/to/SHA256SUMS` rebuilds the client and fails if any file differs. The build is independent of the directory it runs in (tested: the same sources built from a different path give byte-identical files). It depends on the exact compiler (`rust-toolchain.toml`), `Cargo.lock` (which pins wasm-bindgen; the script checks the CLI version) and the pinned binaryen (`scripts/toolchain.env`, installed with `scripts/install-binaryen.sh`).
 - **Provenance.** From 0.3.2 on, each release carries the built files, `SHA256SUMS`, `SRI` and `BUILD-INFO`, and a signed build-provenance attestation made by the release workflow (earlier tags have neither). Verify a downloaded file with the GitHub CLI: `gh attestation verify hmmly_auth_wasm_bg.wasm --repo biffjezos/hmmly-auth --signer-workflow biffjezos/hmmly-auth/.github/workflows/release.yml`. It checks the signature against the public Sigstore records and that the file was built by that workflow in this repository; the attestation also names the commit and the tag.
 - **The binaryen pin.** Pinned to version 121 with its tarball checksum in `scripts/toolchain.env`; `scripts/install-binaryen.sh` installs it only if the checksum matches. The checksum comes from the same GitHub release as the file, so it guards against corruption, not against a compromised release. `release-assets.sh` refuses to build with any other binaryen unless `RELEASE_ALLOW_UNPINNED=1` (local trials only; the result says UNPINNED in `BUILD-INFO` and is not a reference build). The tags up to 0.3.1 predate the checksum and cannot run the pinned build.
 - **What this does and does not protect.** Hashes and reproducible builds show that the files in a release are the ones the source produces, and catch tampering with the files or their hosting. They do NOT protect a user from a server that is compromised at the moment it serves the page, because that server can serve HTML naming different hashes. Only hashes that outsiders publish and compare, or a native or signed client, address that.

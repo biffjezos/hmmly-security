@@ -56,6 +56,6 @@ pub struct Lockouts {
 
 impl Default for Lockouts {
     fn default() -> Self {
-        Self { login: None, current_password: Some(Lockout { max_failures: 5, window: Duration::from_secs(15 * 60) }) }
+        Self { login: None, current_password: Some(Lockout { max_failures: 5, window: Duration::from_mins(15) }) }
     }
 }

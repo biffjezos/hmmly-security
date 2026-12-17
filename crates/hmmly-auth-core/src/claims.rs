@@ -14,7 +14,7 @@ const RESERVED: [&str; 9] = ["sub", "role", "tv", "iat", "exp", "iss", "aud", "j
 pub const MAX_ASSERTION_TTL: Duration = Duration::from_secs(30);
 
 /// The longest an [`Attestation`] may live: the library's hard ceiling. A verifier can only lower it.
-pub const MAX_ATTESTATION_TTL: Duration = Duration::from_secs(30 * 60);
+pub const MAX_ATTESTATION_TTL: Duration = Duration::from_mins(30);
 
 /// How far in the future an `auth_time` may be and still count as just now: clock skew between replicas.
 const AUTH_TIME_SKEW_SECS: u64 = 60;

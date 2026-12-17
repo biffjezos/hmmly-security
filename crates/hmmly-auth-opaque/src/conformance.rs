@@ -9,7 +9,7 @@ use crate::{AttemptStore, SessionStore};
 
 const SHORT: Duration = Duration::from_millis(40);
 const PAST_SHORT: Duration = Duration::from_millis(90);
-const LONG: Duration = Duration::from_secs(60);
+const LONG: Duration = Duration::from_mins(1);
 
 /// A [`SessionStore`] returns a value exactly once, keeps keys apart and honours the ttl.
 ///

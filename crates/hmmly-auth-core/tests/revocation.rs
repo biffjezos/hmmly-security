@@ -15,7 +15,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 
 const SECRET: &[u8] = b"test-secret-test-secret-test-secret";
-const TTL: Duration = Duration::from_secs(60);
+const TTL: Duration = Duration::from_mins(1);
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 struct Ext {
@@ -229,20 +229,20 @@ async fn a_locked_session_is_still_subject_to_the_version() {
 fn auth_time_is_set_only_by_authenticated_and_reauthenticated() {
     let plain = Claims::new("u1", "user", Some(1), TTL, ext());
     assert_eq!(plain.auth_time, None);
-    assert!(!plain.authenticated_within(Duration::from_secs(3600)), "no auth_time never counts as recent");
+    assert!(!plain.authenticated_within(Duration::from_hours(1)), "no auth_time never counts as recent");
 
     let fresh = plain.clone().authenticated();
     assert_eq!(fresh.auth_time, Some(fresh.iat));
-    assert!(fresh.authenticated_within(Duration::from_secs(60)));
+    assert!(fresh.authenticated_within(Duration::from_mins(1)));
 
     let mut old = fresh.clone();
     old.auth_time = Some(old.iat - 600);
-    assert!(!old.authenticated_within(Duration::from_secs(300)));
-    assert!(old.authenticated_within(Duration::from_secs(900)));
+    assert!(!old.authenticated_within(Duration::from_mins(5)));
+    assert!(old.authenticated_within(Duration::from_mins(15)));
 
     // A re-authentication keeps the session (jti, identity, extension) and refreshes auth_time and the lifetime.
     old.jti = Some("a".repeat(32));
-    let renewed = old.reauthenticated(Reauthenticated::new("u1"), Duration::from_secs(120)).unwrap();
+    let renewed = old.reauthenticated(Reauthenticated::new("u1"), Duration::from_mins(2)).unwrap();
     assert_eq!(
         (&renewed.sub, &renewed.role, renewed.tv, &renewed.jti, &renewed.ext),
         (&old.sub, &old.role, old.tv, &old.jti, &old.ext)
@@ -256,10 +256,10 @@ fn a_future_auth_time_is_fresh_only_within_the_skew() {
     let mut claims = Claims::new("u1", "user", Some(1), TTL, ext());
     let now = claims.iat;
     claims.auth_time = Some(now + 30);
-    assert!(claims.authenticated_within(Duration::from_secs(60)), "a little clock skew counts as just now");
+    assert!(claims.authenticated_within(Duration::from_mins(1)), "a little clock skew counts as just now");
     claims.auth_time = Some(now + 600);
     assert!(
-        !claims.authenticated_within(Duration::from_secs(86_400)),
+        !claims.authenticated_within(Duration::from_hours(24)),
         "far in the future is never recent, whatever the max age"
     );
 }

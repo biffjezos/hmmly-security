@@ -213,7 +213,7 @@ async fn password_change_locks_out_after_repeated_bad_proofs_and_success_resets(
 async fn login_lockout_is_opt_in_and_does_not_reveal_which_identifiers_exist() {
     let creds = Credentials::default();
     let lockouts =
-        Lockouts { login: Some(Lockout { max_failures: 2, window: Duration::from_secs(60) }), ..Lockouts::default() };
+        Lockouts { login: Some(Lockout { max_failures: 2, window: Duration::from_mins(1) }), ..Lockouts::default() };
     let server = server(&creds, lockouts);
     let id = register(&server, &creds, "acct1", "input-1", b"password-one");
     let unknown = pepper().derive("nobody");
@@ -278,9 +278,9 @@ async fn memory_stores_pass_conformance() {
 async fn memory_sessions_refuse_to_grow_without_bound() {
     use hmmly_auth_opaque::SessionStore;
     let store = MemorySessions::new(2);
-    store.put("a", vec![1], Duration::from_secs(60)).await.unwrap();
-    store.put("b", vec![1], Duration::from_secs(60)).await.unwrap();
-    assert!(store.put("c", vec![1], Duration::from_secs(60)).await.is_err());
+    store.put("a", vec![1], Duration::from_mins(1)).await.unwrap();
+    store.put("b", vec![1], Duration::from_mins(1)).await.unwrap();
+    assert!(store.put("c", vec![1], Duration::from_mins(1)).await.is_err());
     assert!(AttemptStore::count(&MemoryAttempts::default(), "x").await.is_ok());
 }
 
@@ -439,13 +439,13 @@ async fn reauth_returns_a_proof_that_refreshes_only_that_accounts_session() {
     let proof = client.login_finish(b"the-password", &challenge.response).unwrap();
     let reauthenticated = server.reauth_finish("acct1", &challenge.state_token, &proof.finalization).await.unwrap();
 
-    let session = hmmly_auth_core::Claims::new("acct2", "user", Some(1), Duration::from_secs(60), ());
-    assert!(session.reauthenticated(reauthenticated, Duration::from_secs(60)).is_err(), "another account's session");
+    let session = hmmly_auth_core::Claims::new("acct2", "user", Some(1), Duration::from_mins(1), ());
+    assert!(session.reauthenticated(reauthenticated, Duration::from_mins(1)).is_err(), "another account's session");
     // The proof was used up by the attempt above; a new one is needed for the right account.
     let challenge = server.reauth_start("acct1", &client.login_start(b"the-password").unwrap()).await.unwrap();
     let proof = client.login_finish(b"the-password", &challenge.response).unwrap();
     let reauthenticated = server.reauth_finish("acct1", &challenge.state_token, &proof.finalization).await.unwrap();
-    let own = hmmly_auth_core::Claims::new("acct1", "user", Some(1), Duration::from_secs(60), ());
-    let renewed = own.reauthenticated(reauthenticated, Duration::from_secs(60)).unwrap();
+    let own = hmmly_auth_core::Claims::new("acct1", "user", Some(1), Duration::from_mins(1), ());
+    let renewed = own.reauthenticated(reauthenticated, Duration::from_mins(1)).unwrap();
     assert_eq!(renewed.auth_time, Some(renewed.iat));
 }

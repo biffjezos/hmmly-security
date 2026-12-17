@@ -1,0 +1,53 @@
+[workspace]
+members  = ["crates/*"]
+resolver = "3"
+
+[workspace.package]
+version      = "0.7.0"
+edition      = "2024"
+# One minimum supported Rust version for the whole workspace (was 1.87 / 1.88 / 1.91 in the three source repositories).
+rust-version = "1.91"
+publish      = false
+
+[workspace.dependencies]
+# Our own crates: always path dependencies inside this workspace, never git tags of ourselves.
+hmmly-auth-core         = { path = "crates/hmmly-auth-core" }
+hmmly-auth-opaque       = { path = "crates/hmmly-auth-opaque", default-features = false }
+hmmly-keys-core         = { path = "crates/hmmly-keys-core" }
+# Third party: one version of each, declared once.
+serde             = { version = "1", features = ["derive"] }
+serde_json        = "1"
+jsonwebtoken      = "9"
+opaque-ke         = { version = "=4.1.0-pre.1", default-features = false, features = ["ristretto255", "argon2", "std"] }
+base64            = "0.22"
+hmac              = "0.12"
+sha2              = "0.10"
+hex               = "0.4"
+axum              = { version = "0.8", default-features = false }
+tokio             = { version = "1", features = ["macros", "rt"] }
+argon2            = { version = "0.5", default-features = false, features = ["alloc", "zeroize"] }
+hkdf              = "0.12"
+aes-gcm           = { version = "0.10", default-features = false, features = ["aes", "alloc"] }
+zeroize           = "1"
+getrandom         = "0.2"
+p256              = { version = "0.14", default-features = false, features = ["arithmetic", "ecdh", "pkcs8", "alloc"] }
+
+[workspace.lints.rust]
+unsafe_code  = "forbid"
+missing_docs = "deny"
+
+[workspace.lints.clippy]
+pedantic = { level = "deny", priority = -1 }
+module_name_repetitions = "allow"
+missing_errors_doc      = "allow"
+
+# Size-oriented release profile (the browser clients are the size-sensitive artifacts).
+[profile.release]
+opt-level     = "z"
+lto           = true
+panic         = "abort"
+codegen-units = 1
+
+# Argon2 at 32-64 MiB is far too slow unoptimized; keep the test and dev builds of the crypto dependencies fast.
+[profile.dev.package."*"]
+opt-level = 3

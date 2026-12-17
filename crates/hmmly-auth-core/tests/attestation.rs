@@ -19,7 +19,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tokio::task::JoinSet;
 
-const TTL: Duration = Duration::from_secs(300);
+const TTL: Duration = Duration::from_mins(5);
 const GOOD_JTI: &str = "0123456789abcdef0123456789abcdef";
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -260,11 +260,11 @@ fn a_verifier_can_only_lower_the_ceiling() {
     };
     let (five_minutes, ten_minutes) = (forge_good(&s, &payload(t, t + 300)), forge_good(&s, &payload(t, t + 600)));
     assert!(s.verifier.verify_attestation::<Ext>(&ten_minutes).is_ok(), "sanity: the default ceiling allows it");
-    let lowered = with_limit(Duration::from_secs(300));
+    let lowered = with_limit(Duration::from_mins(5));
     assert!(lowered.verify_attestation::<Ext>(&five_minutes).is_ok());
     assert_eq!(lowered.verify_attestation::<Ext>(&ten_minutes), Err(Error::AttestationInvalid));
     // Asking for more than the ceiling changes nothing.
-    let raised = with_limit(Duration::from_secs(7200));
+    let raised = with_limit(Duration::from_hours(2));
     assert!(raised.verify_attestation::<Ext>(&forge_good(&s, &payload(t, t + 1800))).is_ok());
     assert!(raised.verify_attestation::<Ext>(&forge_good(&s, &payload(t, t + 1801))).is_err());
 }
@@ -287,7 +287,7 @@ fn the_unscoped_migration_window_does_not_exist_for_attestations() {
         .with_ed25519("verification", &s.public)
         .unwrap()
         .expect_audience("authority")
-        .accept_unscoped_until(SystemTime::now() + Duration::from_secs(3600));
+        .accept_unscoped_until(SystemTime::now() + Duration::from_hours(1));
     let mut p = payload(now(), now() + 60);
     p.as_object_mut().unwrap().remove("aud");
     // Through the generic path too (the typed struct would refuse a missing `aud` by itself).

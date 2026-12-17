@@ -4,7 +4,7 @@ use std::{net::IpAddr, sync::Arc, thread::sleep, time::Duration};
 
 use hmmly_auth_core::{AttemptStore, Decision, Error, Limit, Limits, MemoryAttempts, Throttle, TrustedProxies};
 
-const LONG: Duration = Duration::from_secs(60);
+const LONG: Duration = Duration::from_mins(1);
 const SHORT: Duration = Duration::from_millis(60);
 const PAST_SHORT: Duration = Duration::from_millis(120);
 

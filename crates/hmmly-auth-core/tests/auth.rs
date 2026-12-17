@@ -63,7 +63,7 @@ fn versions(account: &str, tv: u32) -> Versions {
 
 #[test]
 fn claims_round_trip_with_flattened_extension() {
-    let claims = Claims::new("u1", "user", Some(3), Duration::from_secs(60), ext());
+    let claims = Claims::new("u1", "user", Some(3), Duration::from_mins(1), ext());
     let token = keys().issue(&claims).unwrap();
     let back: Claims<Ext> = keys().verify_user(&token).unwrap();
     assert_eq!(back, claims);
@@ -71,7 +71,7 @@ fn claims_round_trip_with_flattened_extension() {
 
 #[test]
 fn extension_fields_share_the_json_object_with_registered_claims() {
-    let claims = Claims::new("u1", "user", Some(3), Duration::from_secs(60), ext());
+    let claims = Claims::new("u1", "user", Some(3), Duration::from_mins(1), ext());
     let json = serde_json::to_value(&claims).unwrap();
     for name in ["sub", "role", "tv", "iat", "exp", "tier", "account_type"] {
         assert!(json.get(name).is_some(), "missing {name}");
@@ -84,13 +84,13 @@ fn extension_reusing_a_registered_name_is_refused() {
     struct Bad {
         role: String,
     }
-    let claims = Claims::new("u1", "user", None, Duration::from_secs(60), Bad { role: "admin".into() });
+    let claims = Claims::new("u1", "user", None, Duration::from_mins(1), Bad { role: "admin".into() });
     assert!(matches!(keys().issue(&claims), Err(Error::Internal(_))));
 }
 
 #[test]
 fn unit_extension_works() {
-    let claims = Claims::new("u1", "user", None, Duration::from_secs(60), ());
+    let claims = Claims::new("u1", "user", None, Duration::from_mins(1), ());
     let token = keys().issue(&claims).unwrap();
     assert_eq!(keys().verify_user::<()>(&token).unwrap().sub, "u1");
 }
@@ -98,7 +98,7 @@ fn unit_extension_works() {
 #[test]
 fn tokens_in_the_previous_system_shape_still_verify() {
     // Field names and optionality as issued before the library existed (user and guest tokens).
-    let now = Claims::new("x", "user", None, Duration::from_secs(600), ()).iat;
+    let now = Claims::new("x", "user", None, Duration::from_mins(10), ()).iat;
     let user = serde_json::json!({
         "sub": "u1", "nickname": "n", "sex": "f", "age": 30, "role": "user", "tier": "regular",
         "tv": 2, "exp": now + 600, "iat": now, "account_type": "user"
@@ -116,7 +116,7 @@ fn tokens_in_the_previous_system_shape_still_verify() {
 
 #[test]
 fn wrong_secret_expired_and_other_algorithms_are_rejected() {
-    let claims = Claims::new("u1", "user", Some(0), Duration::from_secs(60), ext());
+    let claims = Claims::new("u1", "user", Some(0), Duration::from_mins(1), ext());
     let token = keys().issue(&claims).unwrap();
     assert_eq!(
         UserKeys::hs256(b"other-secret-other-secret-other!").verify_user::<Ext>(&token),
@@ -140,11 +140,11 @@ fn wrong_secret_expired_and_other_algorithms_are_rejected() {
 #[test]
 fn user_and_service_tokens_are_not_interchangeable() {
     let service = ServiceKeys::hs256(b"service-secret-service-secret-12");
-    let token = service.issue(&ServiceClaims::new("gateway", Duration::from_secs(60))).unwrap();
+    let token = service.issue(&ServiceClaims::new("gateway", Duration::from_mins(1))).unwrap();
     assert_eq!(service.verify_service(&token).unwrap().sub, "gateway");
     assert_eq!(keys().verify_user::<Ext>(&token), Err(Error::TokenInvalid));
 
-    let user = keys().issue(&Claims::new("u1", "user", None, Duration::from_secs(60), ext())).unwrap();
+    let user = keys().issue(&Claims::new("u1", "user", None, Duration::from_mins(1), ext())).unwrap();
     assert_eq!(service.verify_service(&user), Err(Error::ServiceTokenInvalid));
 
     // Even with the same secret, a token whose role is not `service` is refused.
@@ -154,7 +154,7 @@ fn user_and_service_tokens_are_not_interchangeable() {
 
 #[tokio::test]
 async fn revocation_matches_token_version_and_fails_closed() {
-    let token = keys().issue(&Claims::new("u1", "user", Some(2), Duration::from_secs(60), ext())).unwrap();
+    let token = keys().issue(&Claims::new("u1", "user", Some(2), Duration::from_mins(1), ext())).unwrap();
     let ok = authenticate::<Test, Any>(&keys(), &versions("u1", 2), &token).await;
     assert_eq!(ok.unwrap().sub, "u1");
     let stale = authenticate::<Test, Any>(&keys(), &versions("u1", 3), &token).await;
@@ -165,7 +165,7 @@ async fn revocation_matches_token_version_and_fails_closed() {
 
 #[tokio::test]
 async fn tokens_without_a_version_are_not_revocable_under_any_but_are_under_strict_policies() {
-    let guest = keys().issue(&Claims::new("g1", "guest", None, Duration::from_secs(60), ext())).unwrap();
+    let guest = keys().issue(&Claims::new("g1", "guest", None, Duration::from_mins(1), ext())).unwrap();
     assert!(authenticate::<Test, Any>(&keys(), &Versions::default(), &guest).await.is_ok());
 
     let err = authenticate::<Test, Strict>(&keys(), &Versions::default(), &guest).await;
@@ -190,7 +190,7 @@ async fn policy_denial_carries_its_code_and_skips_the_store() {
             if c.role == "admin" { Ok(()) } else { Err(Denied("ADMIN_REQUIRED")) }
         }
     }
-    let token = keys().issue(&Claims::new("u1", "user", Some(0), Duration::from_secs(60), ext())).unwrap();
+    let token = keys().issue(&Claims::new("u1", "user", Some(0), Duration::from_mins(1), ext())).unwrap();
     let err = authenticate::<Boom, Admin>(&keys(), &Exploding, &token).await.unwrap_err();
     assert_eq!((err.code(), err.status()), ("ADMIN_REQUIRED", 403));
 }

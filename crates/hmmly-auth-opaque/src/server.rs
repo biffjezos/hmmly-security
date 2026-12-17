@@ -12,7 +12,7 @@ use opaque_ke::{
 use crate::{AttemptStore, CredentialStore, DefaultCs, Identifier, Lockout, Lockouts, SessionStore, wire};
 
 /// How long a started login or password change can be finished.
-const SESSION_TTL: Duration = Duration::from_secs(120);
+const SESSION_TTL: Duration = Duration::from_mins(2);
 const LOGIN_FLOW: u8 = 1;
 const PASSWORD_FLOW: u8 = 2;
 const REAUTH_FLOW: u8 = 3;

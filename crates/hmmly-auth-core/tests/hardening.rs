@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 
 const SECRET: &[u8] = b"legacy-secret-legacy-secret-legacy!";
-const TTL: Duration = Duration::from_secs(60);
+const TTL: Duration = Duration::from_mins(1);
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 struct Ext {
@@ -144,8 +144,8 @@ fn issuer_and_audience_are_stamped_and_enforced() {
     let strict = base().expect_issuer("authority").expect_audience("api");
     assert!(!verified(&strict, &unscoped));
     // ...except inside the migration window, and never when iss/aud are present but wrong.
-    let future = SystemTime::now() + Duration::from_secs(3600);
-    let past = SystemTime::now() - Duration::from_secs(3600);
+    let future = SystemTime::now() + Duration::from_hours(1);
+    let past = SystemTime::now() - Duration::from_hours(1);
     assert!(verified(&strict.clone().accept_unscoped_until(future), &unscoped));
     assert!(!verified(&strict.clone().accept_unscoped_until(past), &unscoped));
     assert!(!verified(&base().expect_audience("other-api").accept_unscoped_until(future), &token));
@@ -237,7 +237,7 @@ fn assertion_verifier(public: &[u8], audience: &str) -> AssertionVerifier {
 #[test]
 fn assertions_are_short_lived_audience_bound_and_verify_only() {
     let (signer, public) = assertion_pair();
-    let assertion = Assertion::from_claims(claims(), "users", Duration::from_secs(3600));
+    let assertion = Assertion::from_claims(claims(), "users", Duration::from_hours(1));
     assert_eq!(assertion.exp - assertion.iat, MAX_ASSERTION_TTL.as_secs(), "ttl is capped");
     let token = signer.issue(&assertion).unwrap();
 
@@ -286,7 +286,7 @@ fn the_unscoped_window_never_applies_to_assertions() {
         json!({ "sub": "u1", "role": "admin", "iss": "gateway", "iat": 1, "exp": 4_102_444_800_u64, "tier": "x" });
     let forged = encode(&header, &payload, &EncodingKey::from_ed_der(&private)).unwrap();
 
-    let window = SystemTime::now() + Duration::from_secs(3600);
+    let window = SystemTime::now() + Duration::from_hours(1);
     let verifier = assertion_verifier(&public, "users").accept_unscoped_until(window);
     assert_eq!(verifier.verify_assertion::<Ext>(&forged), Err(Error::AssertionInvalid), "no aud, window open");
     // The type also requires `aud`, so check the verifier's own rule on the raw claims.

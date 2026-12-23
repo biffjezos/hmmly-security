@@ -3,7 +3,7 @@
 The shared security core for every hmmly project: identity, tokens, encryption, key pinning, live-presence verification.
 One Cargo workspace, one CI, one release train, one security review. Public repository. This session owns ONLY this
 workspace; never assume anything about a particular application. Consumers (scriptonait, fahrstuhlmusik, fsd-17, bbn)
-depend on released tags, never on path copies. See `docs/backend-consolidation-plan.md` (revision 2 wins) for the why.
+depend on released tags, never on path copies. The current consolidation plan lives in hmmly-ml: https://github.com/biffjezos/hmmly-ml/blob/main/docs/backend-consolidation-plan.md (no copy here).
 
 ## Layout
 | Crate | Concern |
@@ -19,6 +19,7 @@ depend on released tags, never on path copies. See `docs/backend-consolidation-p
 Dependency direction: `verification -> keys-core, auth-core`; `auth-axum, auth-opaque -> auth-core`; wasm crates -> their core.
 `hmmly-keys-core` must never depend on auth or opaque. Own crates are path dependencies inside the workspace.
 Crate names are unchanged from the source repositories on purpose; renames are breaking and need a separate, announced step.
+License: the owner decided the crates carry none and none is added.
 `docs/<auth|keys|verification>/API.md` is what consumers read; keep it accurate with every change.
 
 ## Rules (the gate checks these)
@@ -27,9 +28,10 @@ Crate names are unchanged from the source repositories on purpose; renames are b
   needs the gate's clearance and is listed in the lint ledger below.
 - Storage only through traits. No database dependency. No user-facing text: errors carry stable codes.
 - Secrets and keys are handed in; no globals, no environment reads. Never log secrets, tokens, ids, user data, footage.
-- Compatibility contracts (never change without a minor bump while < 1.0, plus a migration note): OPAQUE suite, Argon2
-  parameters, JWT claim names, base64 wire format, key-pin/B1/seal formats, sealed-frame context, key-proof contents,
-  attestation claims.
+- Owner's rule: no legacy code and no backwards compatibility. These formats are fixed contracts between today's
+  producers and consumers and change only together, as a breaking release (minor bump while < 1.0) with all consumers
+  moved at once: OPAQUE suite, Argon2 parameters, JWT claim names, base64 wire format, key-pin/B1/seal formats,
+  sealed-frame context, key-proof contents, attestation claims. Old shapes are not kept alive in the library.
 - No duplicated code, no dead code, no speculative features. Third-party deps are declared once in the root
   `[workspace.dependencies]`; one version of each unless a written reason is in `deny.toml` or the changelog.
 - Fail closed. Smaller attack surface wins when two designs compete.
@@ -40,7 +42,7 @@ Crate names are unchanged from the source repositories on purpose; renames are b
 ## Before every commit
 `cargo fmt --all --check`, `cargo build --workspace --locked`, `cargo clippy --workspace --all-targets --all-features --locked -- -D warnings`,
 `cargo test --workspace --all-features --locked`, `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --all-features --locked`.
-Before a release also: `cargo deny check`, `cargo audit`, `cargo +1.91.0 check --workspace --locked --all-targets`,
+Before a release also: `cargo deny --locked check`, `cargo audit`, `cargo +1.91.0 check --workspace --locked --all-targets`,
 `MIRIFLAGS=-Zmiri-disable-isolation cargo +nightly-2026-12-16 miri test -p hmmly-keys-core --features deterministic`, `scripts/test-wasm.sh <crate>` and `scripts/release-assets.sh <crate>` for both wasm crates.
 
 ## Releases
@@ -59,12 +61,12 @@ Before a release also: `cargo deny check`, `cargo audit`, `cargo +1.91.0 check -
 - Standards gate: before every push send the gate repo, branch, base sha, candidate sha and `git diff <base>...HEAD -U2`;
   push only after its ALLOW for that exact sha. Never `--no-verify`.
 - Decisions about this workspace are mine; only strategic changes come from the owner.
+- Pull requests: open one only when the gate has allowed everything. Never merge; the owner merges.
 
 ## Open items
-- License is undecided: leave crates unlicensed, remind the owner after the integration is done (owner's request).
 - No independent human security/crypto review yet (auth, keys B1 and seal formats, verification). A release blocker for
   anything beyond internal use; state it in every README.
-- Rust version: 1.91 MSRV is provisional until the gate (maintainer) decides; toolchain pin is 1.97.0.
+- Rust version: MSRV is 1.91 and is only ever raised, for all crates together; toolchain pin is 1.97.0.
 - Old repositories (hmmly-auth, hmmly-keys, hmmly-verification) stay live until every app has migrated, builds and deploys.
 
 ## Lint ledger (may only shrink)

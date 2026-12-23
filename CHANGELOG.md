@@ -11,6 +11,6 @@ One release train for all crates. Per-crate history before the merge: `docs/auth
 - Consequences for consumers: the dependency source is `hmmly-security` (tag `v0.7.0`); the browser clients are rebuilt
   from a merged `Cargo.lock`, so their SHA256SUMS differ from 0.6.0 / 0.5.1 even though the code is unchanged.
 - Contract change: the minimum supported Rust version is 1.91 for every crate (hmmly-auth 0.6.0 said 1.88, hmmly-keys 0.5.1 said 1.87).
-- Lock-only updates found by cargo deny / cargo audit: serde_json 1.0.157 (RUSTSEC-2026-0649, -0650, -0659), serde 1.0.230 (1.0.229 was yanked), pin-project-lite 0.2.19.
+- Cargo.lock: every package is held at the version of the old locks (the newer one where they differed). Exceptions: serde_json 1.0.157 (RUSTSEC-2026-0649, -0650, -0659), serde / serde_core / serde_derive 1.0.230 (1.0.229 yanked), ecdsa 0.17.1 (0.17.0 yanked). generic-array stays 0.14.7: opaque-ke 4.1.0-pre.1 requires exactly that version, so the 0.14.9 of the old verification lock cannot be used.
 - Browser client assets of a release are named per crate for the three shared files: `<crate>.SHA256SUMS`, `<crate>.SRI`, `<crate>.BUILD-INFO`; the wasm, js and d.ts file names are unchanged.
 - Old tags of the source repositories are kept here with a prefix (`hmmly-auth-v0.6.0`, `hmmly-keys-v0.5.1`, `hmmly-verification-v0.1.2`). The old repositories stay online and unchanged.

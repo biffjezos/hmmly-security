@@ -3,7 +3,7 @@
 The shared security core for every hmmly project: identity, tokens, encryption, key pinning, live-presence verification.
 One Cargo workspace, one CI, one release train, one security review. Public repository. This session owns ONLY this
 workspace; never assume anything about a particular application. Consumers (scriptonait, fahrstuhlmusik, fsd-17, bbn)
-depend on released tags, never on path copies. The current consolidation plan lives in hmmly-ml: https://github.com/biffjezos/hmmly-ml/blob/main/docs/backend-consolidation-plan.md (no copy here).
+depend on released tags, never on path copies. The current consolidation plan lives in the rg repository: https://github.com/biffjezos/rg/blob/main/plan/consolidation-plan.md (no copy here).
 
 ## Layout
 | Crate | Concern |
@@ -66,8 +66,9 @@ Before a release also: `cargo deny --locked check`, `cargo audit`, `cargo +1.91.
 - Pull requests: open one only when the gate has allowed everything. Never merge; the owner merges.
 
 ## Open items
-- No independent human security/crypto review yet (auth, keys B1 and seal formats, verification). It is not a release gate
-  (owner's decision); every README says the code was reviewed only by AI agents and that a human review is welcome.
+- No independent human security/crypto review yet (auth, keys B1 and seal formats, verification). The owner decided that for
+  keys it is not a release gate. There is no such decision for auth or verification; do not extend it. Every README says the
+  code was reviewed only by AI agents and that a human review is welcome.
 - Rust version: MSRV is 1.91 and is only ever raised, for all crates together; toolchain pin is 1.97.0.
 - Old repositories (hmmly-auth, hmmly-keys, hmmly-verification) stay live until every app has migrated, builds and deploys.
 

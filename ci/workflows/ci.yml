@@ -54,8 +54,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }
       - run: |
+          set -euo pipefail
           for crate in hmmly-keys-core hmmly-keys-wasm hmmly-verification-core hmmly-auth-core; do
-            if cargo tree --locked -p "$crate" -i crypto-bigint@0.5.5 >/dev/null 2>&1; then
+            # A cargo failure (wrong name, lock problem) must fail the job, so the output is captured under set -e.
+            tree=$(cargo tree --locked --target all -p "$crate" --prefix none)
+            if grep -q "^crypto-bigint v0\.5\.5" <<<"$tree"; then
               echo "$crate depends on crypto-bigint 0.5.5 (RUSTSEC-2026-0387)" >&2
               exit 1
             fi

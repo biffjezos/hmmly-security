@@ -1,9 +1,9 @@
-//! Wire interchangeability with the code this library replaced.
+//! Wire and record format pin.
 //!
-//! `old` reproduces, call for call, how the previous browser client and server used `opaque-ke`
-//! (its own cipher suite type, default parameters, no library code). Records and messages must
-//! cross freely between `old` and the library in both directions, and a record frozen from the old
-//! code must keep working: if the suite or the Argon2 parameters ever drift, these tests fail.
+//! `reference` drives `opaque-ke` directly (its own cipher suite type, default parameters, no library
+//! code). Records and messages must cross freely between `reference` and the library in both
+//! directions, and a record frozen from `reference` must keep working: the OPAQUE suite, the Argon2
+//! parameters and the record format are fixed contracts, so if any of them drifts these tests fail.
 
 use std::sync::Mutex;
 
@@ -13,7 +13,7 @@ use hmmly_auth_opaque::{
     OpaqueServer, client::Client, wire,
 };
 
-mod old {
+mod reference {
     use opaque_ke::{
         CipherSuite, ClientLogin, ClientLoginFinishParameters, ClientRegistration, ClientRegistrationFinishParameters,
         CredentialFinalization, CredentialRequest, CredentialResponse, RegistrationRequest, RegistrationResponse,
@@ -27,7 +27,7 @@ mod old {
         type Ksf = opaque_ke::argon2::Argon2<'static>;
     }
 
-    // ---- old client (browser) ----
+    // ---- reference client ----
     pub struct ClientSide {
         reg: Option<ClientRegistration<Cs>>,
         login: Option<ClientLogin<Cs>>,
@@ -68,7 +68,7 @@ mod old {
         }
     }
 
-    // ---- old server (authority) ----
+    // ---- reference server ----
     pub fn new_setup() -> ServerSetup<Cs> {
         ServerSetup::<Cs>::new(&mut OsRng)
     }
@@ -117,7 +117,7 @@ impl CredentialStore for &One {
 }
 
 fn pepper() -> HmacPepper {
-    HmacPepper::new(b"legacy-test-pepper-legacy-test-1").unwrap()
+    HmacPepper::new(b"format-pin-test-pepper-0123456789a").unwrap()
 }
 
 fn library_server<'a>(setup: &[u8], store: &'a One) -> OpaqueServer<&'a One, MemorySessions, MemoryAttempts> {
@@ -125,14 +125,14 @@ fn library_server<'a>(setup: &[u8], store: &'a One) -> OpaqueServer<&'a One, Mem
 }
 
 #[tokio::test]
-async fn old_client_and_old_records_work_with_the_library_server() {
-    let setup = old::new_setup();
+async fn reference_client_and_records_work_with_the_library_server() {
+    let setup = reference::new_setup();
     let store = One::default();
     let server = library_server(&setup.serialize(), &store);
-    let id = pepper().derive("legacy-input");
+    let id = pepper().derive("format-pin-input");
 
-    // Register: old client, library server.
-    let mut client = old::ClientSide::new();
+    // Register: reference client, library server.
+    let mut client = reference::ClientSide::new();
     let request = wire::encode(client.register_start(b"password-one"));
     let response = wire::decode(&server.register_start(&id, &request).unwrap()).unwrap();
     let upload = wire::encode(client.register_finish(b"password-one", &response));
@@ -142,43 +142,43 @@ async fn old_client_and_old_records_work_with_the_library_server() {
         record: server.register_finish(&upload).unwrap(),
     });
 
-    // Login: old client, library server.
-    let mut client = old::ClientSide::new();
+    // Login: reference client, library server.
+    let mut client = reference::ClientSide::new();
     let challenge = server.login_start(&id, &wire::encode(client.login_start(b"password-one"))).await.unwrap();
     let (finalization, _) = client.login_finish(b"password-one", &wire::decode(&challenge.response).unwrap()).unwrap();
     assert_eq!(server.login_finish(&challenge.state_token, &wire::encode(finalization)).await.unwrap(), "acct");
 }
 
 #[tokio::test]
-async fn library_client_and_records_work_with_the_old_server() {
-    let setup = old::new_setup();
-    let id = pepper().derive("legacy-input");
+async fn library_client_and_records_work_with_the_reference_server() {
+    let setup = reference::new_setup();
+    let id = pepper().derive("format-pin-input");
 
-    // Register: library client, old server.
+    // Register: library client, reference server.
     let mut client = new_client();
     let request = wire::decode(&client.register_start(b"password-one").unwrap()).unwrap();
-    let response = wire::encode(old::register_start(&setup, &request, id.as_bytes()));
+    let response = wire::encode(reference::register_start(&setup, &request, id.as_bytes()));
     let upload = wire::decode(&client.register_finish(b"password-one", &response).unwrap()).unwrap();
-    let record = old::register_finish(&upload);
+    let record = reference::register_finish(&upload);
 
-    // Login: library client, old server.
+    // Login: library client, reference server.
     let mut client = new_client();
     let request = wire::decode(&client.login_start(b"password-one").unwrap()).unwrap();
-    let (response, state) = old::login_start(&setup, &record, &request, id.as_bytes());
+    let (response, state) = reference::login_start(&setup, &record, &request, id.as_bytes());
     let proof = client.login_finish(b"password-one", &wire::encode(response)).unwrap();
-    assert!(old::login_finish(state, &wire::decode(&proof.finalization).unwrap()));
+    assert!(reference::login_finish(state, &wire::decode(&proof.finalization).unwrap()));
 }
 
-/// A record, server setup and identifier produced by the old code and frozen here. Throwaway test
+/// A record, server setup and identifier produced by `reference` and frozen here. Throwaway test
 /// values, not secrets. Regenerate only with a deliberate, announced breaking change.
-const FIXTURE_SETUP: &str = include_str!("legacy_fixture/setup.b64");
-const FIXTURE_RECORD: &str = include_str!("legacy_fixture/record.b64");
-const FIXTURE_IDENTIFIER: &str = include_str!("legacy_fixture/identifier.txt");
-const FIXTURE_EXPORT_KEY: &str = include_str!("legacy_fixture/export_key.b64");
+const FIXTURE_SETUP: &str = include_str!("wire_pin_fixture/setup.b64");
+const FIXTURE_RECORD: &str = include_str!("wire_pin_fixture/record.b64");
+const FIXTURE_IDENTIFIER: &str = include_str!("wire_pin_fixture/identifier.txt");
+const FIXTURE_EXPORT_KEY: &str = include_str!("wire_pin_fixture/export_key.b64");
 const FIXTURE_PASSWORD: &[u8] = b"fixture-password";
 
 #[tokio::test]
-async fn a_record_frozen_from_the_old_code_still_logs_in() {
+async fn a_frozen_record_still_logs_in() {
     let store = One::default();
     let server = library_server(&wire::decode(FIXTURE_SETUP.trim()).unwrap(), &store);
     let id = Identifier::from_stored(FIXTURE_IDENTIFIER.trim().as_bytes());
@@ -198,20 +198,20 @@ async fn a_record_frozen_from_the_old_code_still_logs_in() {
     assert!(client.login_finish(b"wrong", &challenge.response).is_err());
 }
 
-/// Regenerates the frozen fixture from the old code: `cargo test -p hmmly-auth-opaque --test legacy -- --ignored regenerate`.
+/// Regenerates the frozen fixture from `reference`: `cargo test -p hmmly-auth-opaque --test wire_pin -- --ignored regenerate`.
 #[test]
 #[ignore = "writes the frozen fixture files; run deliberately"]
 fn regenerate_fixture() {
-    let setup = old::new_setup();
-    let id = "legacy-fixture-identifier-0123456789abcdef0123456789abcdef0123456789abcdef";
-    let mut client = old::ClientSide::new();
-    let response = old::register_start(&setup, &client.register_start(FIXTURE_PASSWORD), id.as_bytes());
-    let record = old::register_finish(&client.register_finish(FIXTURE_PASSWORD, &response));
-    let mut login_client = old::ClientSide::new();
+    let setup = reference::new_setup();
+    let id = "pin-fixture-identifier-0123456789abcdef0123456789abcdef0123456789abcdef";
+    let mut client = reference::ClientSide::new();
+    let response = reference::register_start(&setup, &client.register_start(FIXTURE_PASSWORD), id.as_bytes());
+    let record = reference::register_finish(&client.register_finish(FIXTURE_PASSWORD, &response));
+    let mut login_client = reference::ClientSide::new();
     let (login_response, _state) =
-        old::login_start(&setup, &record, &login_client.login_start(FIXTURE_PASSWORD), id.as_bytes());
+        reference::login_start(&setup, &record, &login_client.login_start(FIXTURE_PASSWORD), id.as_bytes());
     let (_, export_key) = login_client.login_finish(FIXTURE_PASSWORD, &login_response).unwrap();
-    let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/legacy_fixture");
+    let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/wire_pin_fixture");
     std::fs::create_dir_all(dir).unwrap();
     std::fs::write(format!("{dir}/setup.b64"), wire::encode(setup.serialize())).unwrap();
     std::fs::write(format!("{dir}/record.b64"), wire::encode(record)).unwrap();
@@ -237,11 +237,12 @@ async fn the_export_key_of_the_frozen_record_never_changes() {
     let proof = client.login_finish(FIXTURE_PASSWORD, &challenge.response).unwrap();
     assert_eq!(proof.export_key, frozen, "library client");
 
-    // Through the old code's own calls, against the same record.
-    let setup = opaque_ke::ServerSetup::<old::Cs>::deserialize(&wire::decode(FIXTURE_SETUP.trim()).unwrap()).unwrap();
-    let mut old_client = old::ClientSide::new();
+    // Through the reference calls, against the same record.
+    let setup =
+        opaque_ke::ServerSetup::<reference::Cs>::deserialize(&wire::decode(FIXTURE_SETUP.trim()).unwrap()).unwrap();
+    let mut reference_client = reference::ClientSide::new();
     let (response, _state) =
-        old::login_start(&setup, &record, &old_client.login_start(FIXTURE_PASSWORD), id.as_bytes());
-    let (_, old_export_key) = old_client.login_finish(FIXTURE_PASSWORD, &response).unwrap();
-    assert_eq!(wire::encode(old_export_key), frozen, "old code");
+        reference::login_start(&setup, &record, &reference_client.login_start(FIXTURE_PASSWORD), id.as_bytes());
+    let (_, reference_export_key) = reference_client.login_finish(FIXTURE_PASSWORD, &response).unwrap();
+    assert_eq!(wire::encode(reference_export_key), frozen, "reference");
 }

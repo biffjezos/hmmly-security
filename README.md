@@ -14,5 +14,5 @@ sealed-box encryption, and live-presence verification. One workspace, one CI, on
 
 Consume a release by tag: `hmmly-auth-core = { git = "https://github.com/biffjezos/hmmly-security", tag = "v0.7.0" }`.
 History of the former `hmmly-auth`, `hmmly-keys` and `hmmly-verification` repositories is preserved here; their old tags
-carry a prefix (for example `hmmly-auth-v0.6.0`). Plan (kept in hmmly-ml, not copied here): [backend-consolidation-plan.md](https://github.com/biffjezos/hmmly-ml/blob/main/docs/backend-consolidation-plan.md).
+carry a prefix (for example `hmmly-auth-v0.6.0`). Plan (kept in the rg repository, not copied here): [consolidation-plan.md](https://github.com/biffjezos/rg/blob/main/plan/consolidation-plan.md).
 Working rules for contributors and agents: [CLAUDE.md](CLAUDE.md). Changes: [CHANGELOG.md](CHANGELOG.md).

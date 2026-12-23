@@ -1,5 +1,4 @@
-//! Verification keys. A [`Verifier`] holds no secret that could sign (except a legacy HS256 entry,
-//! which exists only so old tokens keep working during a migration).
+//! Verification keys. A [`Verifier`] holds only public keys, so it can never sign.
 
 use std::{marker::PhantomData, time::Duration};
 
@@ -8,8 +7,8 @@ use serde::de::DeserializeOwned;
 use serde_json::{Map, Value};
 
 use crate::{
-    Assertion, Attestation, Attested, Claims, Error, Forwarded, Kind, SERVICE_ROLE, Service, ServiceClaims,
-    SharedSecret, User, claims::now,
+    Assertion, Attestation, Attested, Claims, Error, Forwarded, Kind, SERVICE_ROLE, Service, ServiceClaims, User,
+    claims::now,
 };
 
 /// Verifies a token of kind `K`.
@@ -20,9 +19,7 @@ pub trait Verify<K: Kind> {
 
 #[derive(Clone)]
 struct Entry {
-    /// `None` is the legacy entry: it matches tokens that carry no key id.
-    kid: Option<String>,
-    alg: Algorithm,
+    kid: String,
     key: DecodingKey,
 }
 
@@ -37,9 +34,8 @@ struct Entry {
 /// let _ = verifier.issue(&Claims::new("u1", "user", None, Duration::from_secs(60), ()));
 /// ```
 ///
-/// The key is picked by the token's key id and the algorithm comes from the entry, never from the
-/// token: a token whose header names another algorithm is refused. Tokens without a key id are
-/// matched against the one legacy HS256 entry, if any.
+/// The key is picked by the token's key id. Every key is Ed25519 and the algorithm is never taken from the
+/// token: a token whose header names another algorithm (HS256 included) is refused, and so is a token without a key id.
 #[derive(Clone)]
 pub struct Verifier<K> {
     entries: Vec<Entry>,
@@ -76,26 +72,15 @@ impl<K: Kind> Verifier<K> {
         }
     }
 
-    /// A set holding only the legacy shared-secret entry.
-    pub(crate) fn hs256(secret: &[u8]) -> Self {
-        let mut verifier = Self::new();
-        verifier.entries.push(Entry { kid: None, alg: Algorithm::HS256, key: DecodingKey::from_secret(secret) });
-        verifier
-    }
-
     /// Add an Ed25519 public key (32 bytes) under a key id.
-    pub fn with_ed25519(self, kid: &str, public_key: &[u8]) -> Result<Self, Error> {
+    pub fn with_ed25519(mut self, kid: &str, public_key: &[u8]) -> Result<Self, Error> {
         if public_key.len() != 32 {
             return Err(Error::internal("an Ed25519 public key is 32 bytes"));
         }
-        self.with(Some(kid.to_owned()), Algorithm::EdDSA, DecodingKey::from_ed_der(public_key))
-    }
-
-    fn with(mut self, kid: Option<String>, alg: Algorithm, key: DecodingKey) -> Result<Self, Error> {
         if self.entries.iter().any(|entry| entry.kid == kid) {
-            return Err(Error::internal("duplicate key id (or a second legacy entry)"));
+            return Err(Error::internal("duplicate key id"));
         }
-        self.entries.push(Entry { kid, alg, key });
+        self.entries.push(Entry { kid: kid.to_owned(), key: DecodingKey::from_ed_der(public_key) });
         Ok(self)
     }
 
@@ -125,18 +110,18 @@ impl<K: Kind> Verifier<K> {
         if header.typ.as_deref().unwrap_or("JWT") != K::TYP {
             return None;
         }
-        let entry = self.entries.iter().find(|entry| entry.kid.as_deref() == header.kid.as_deref())?;
-        if header.alg != entry.alg {
+        let kid = header.kid.as_deref()?;
+        let entry = self.entries.iter().find(|entry| entry.kid == kid)?;
+        if header.alg != Algorithm::EdDSA {
             return None;
         }
-        let mut validation = Validation::new(entry.alg);
+        let mut validation = Validation::new(Algorithm::EdDSA);
         validation.leeway = self.leeway;
         validation.validate_aud = false; // checked below
         let Value::Object(claims) = decode::<Value>(token, &entry.key, &validation).ok()?.claims else {
             return None;
         };
-        (K::bound(&claims, header.kid.as_deref()) && self.scoped(&claims) && self.lifetime_ok(&claims))
-            .then_some(claims)
+        (K::bound(&claims, kid) && self.scoped(&claims) && self.lifetime_ok(&claims)).then_some(claims)
     }
 
     /// Kinds with a lifetime limit also need `iat`: not issued in the future (beyond the leeway) and
@@ -161,15 +146,6 @@ impl<K: Kind> Verifier<K> {
             (Some(_), _) => false,
         };
         matches(&self.issuer, "iss") && matches(&self.audience, "aud")
-    }
-}
-
-impl<K: SharedSecret> Verifier<K> {
-    /// Add the legacy shared-secret entry (HS256, matches tokens with no key id). Only one is allowed.
-    /// Remove it once the longest token lifetime has passed after switching signers. Not available for
-    /// attestations.
-    pub fn with_hs256(self, secret: &[u8]) -> Result<Self, Error> {
-        self.with(None, Algorithm::HS256, DecodingKey::from_secret(secret))
     }
 }
 

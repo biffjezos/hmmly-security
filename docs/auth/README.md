@@ -4,7 +4,7 @@ This is the auth part of the [hmmly-security](../../README.md) workspace (crates
 
 Small, reusable authentication building blocks for Rust (axum) services and WASM clients:
 
-- JWT claims, HS256 and Ed25519 keys with rotation, service tokens, gateway identity assertions, attestations (single-use proofs for sessions without an account) and revocation by account version or per token, session lock and `auth_time` (`hmmly-auth-core`)
+- JWT claims, Ed25519 keys with rotation, service tokens, gateway identity assertions, attestations (single-use proofs for sessions without an account) and revocation by account version or per token, session lock and `auth_time` (`hmmly-auth-core`)
 - OPAQUE password-authenticated key exchange: register, login, password change, re-authentication of an existing session (`hmmly-auth-opaque`)
 - axum extractors (`hmmly-auth-axum`)
 - a browser OPAQUE client (`hmmly-auth-wasm`)

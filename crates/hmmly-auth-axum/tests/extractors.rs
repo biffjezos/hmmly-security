@@ -12,7 +12,7 @@ use axum::{
 use hmmly_auth_axum::{Asserted, Auth, MaybeLocked, ServiceAuth};
 use hmmly_auth_core::{
     Any, App, Assertion, AssertionSigner, AssertionVerifier, Claims, Denied, Error, Policy, Service, ServiceClaims,
-    ServiceKeys, Signer, TokenStatus, TokenVersionStore, User, UserKeys, Verifier, generate_ed25519,
+    Signer, TokenStatus, TokenVersionStore, User, Verifier, generate_ed25519,
 };
 use serde::{Deserialize, Serialize};
 use tower::ServiceExt;
@@ -57,8 +57,8 @@ impl Policy<Demo> for Admin {
 
 #[derive(Clone)]
 struct State {
-    user: Arc<UserKeys>,
-    service: Arc<ServiceKeys>,
+    user: Arc<Signer<User>>,
+    service: Arc<Signer<Service>>,
     versions: Arc<Versions>,
     // What services hold: verify-only. The signers above and `gateway` stay with the issuers.
     user_verifier: Arc<Verifier<User>>,
@@ -89,8 +89,8 @@ impl FromRef<State> for Arc<Versions> {
 }
 
 fn state() -> State {
-    let user = UserKeys::hs256(b"user-secret-user-secret-user-sec");
-    let service = ServiceKeys::hs256(b"service-secret-service-secret-1");
+    let user = Signer::<User>::ed25519(&generate_ed25519().unwrap().0, "users").unwrap();
+    let service = Signer::<Service>::ed25519(&generate_ed25519().unwrap().0, "gateway").unwrap();
     let (private, public) = generate_ed25519().unwrap();
     let gateway = AssertionSigner::ed25519(&private, "gw1").unwrap().issuer("gateway");
     let assertion_verifier = AssertionVerifier::new()
@@ -99,8 +99,8 @@ fn state() -> State {
         .expect_issuer("gateway")
         .expect_audience("users");
     State {
-        user_verifier: Arc::new(user.verifier().clone()),
-        service_verifier: Arc::new(service.verifier().clone()),
+        user_verifier: Arc::new(user.verifier().unwrap()),
+        service_verifier: Arc::new(service.verifier().unwrap()),
         user: Arc::new(user),
         service: Arc::new(service),
         versions: Arc::new(Versions(HashMap::from([("u1".into(), 1), ("a1".into(), 0)]))),

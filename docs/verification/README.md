@@ -4,12 +4,13 @@
 
 Live-presence check for browser sign-ups: a sealed frame channel (hmmly-keys sealed box), a pose detector that runs on
 in-memory frames with a pure-Rust ONNX runtime (tract), short-lived sessions, and attestation payloads (hmmly-auth `Attested` tokens).
-Public repository. **Pre-1.0 (0.1.2); no license yet.**
+Part of the [hmmly-security](../../README.md) workspace, version 0.7.0 (shared by all crates). Public repository. **Pre-1.0; the crates carry no license.**
 
-See [`API.md`](API.md) for the consumer contract, [`CHANGELOG.md`](CHANGELOG.md), `ci/README.md` for CI.
+See [`API.md`](API.md) for the consumer contract, [`CHANGELOG.md`](CHANGELOG.md), the root [README](../../README.md) and [CLAUDE.md](../../CLAUDE.md) for CI.
 
 ## Build and test
     cargo fmt --all --check
+    # one crate only: add `-p hmmly-verification-core` to the cargo commands below
     cargo build --workspace --locked
     cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
     cargo test --workspace --all-features --locked

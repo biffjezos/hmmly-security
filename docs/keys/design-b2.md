@@ -4,7 +4,7 @@
 
 **Status:** finalized design for review, with known-answer test vectors. No repository, code or release exists. Nothing is built until the owner approves it. Part B1 (wrapped private keys) is separate and still open (see `hmmly-keys.md`).
 
-Reference implementation for the vectors: [`hmmly-keys-b2-reference.py`](hmmly-keys-b2-reference.py) (Python, standard library only). The vectors below were also reproduced by an independent Rust implementation written from this text, using a different hash library and different arithmetic for the digits; all values agreed. The first consumer then implemented sections 3 and 4 from this text alone (without the script) in a separate Python script: F1 to F6, P1 to P3 and A1 all matched, and it found no ambiguous sentence. A consumer should implement from this text and compare with the vectors rather than copy the script.
+Reference implementation for the vectors: [`reference-b2.py`](reference-b2.py) (Python, standard library only). The vectors below were also reproduced by an independent Rust implementation written from this text, using a different hash library and different arithmetic for the digits; all values agreed. The first consumer then implemented sections 3 and 4 from this text alone (without the script) in a separate Python script: F1 to F6, P1 to P3 and A1 all matched, and it found no ambiguous sentence. A consumer should implement from this text and compare with the vectors rather than copy the script.
 
 ## 1. What it is for, and what it is not
 

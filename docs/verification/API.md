@@ -1,17 +1,17 @@
 # API (`hmmly-verification-core` 0.1.0)
 
 > **Review status:** written and reviewed only by AI agents; no independent human review. Pre-1.0: a breaking change
-> bumps the minor version. Pin the tag `v0.1.2` (created by the owner); this file describes that release.
+> bumps the minor version. Pin the tag `v0.7.0` of `biffjezos/hmmly-security` (created by the owner); this file describes that release. The tag `hmmly-verification-v0.1.2` is history only: 0.7.0 has no API change from 0.1.2, and its behaviour follows `hmmly-keys-core` and `hmmly-auth-core` 0.7.0 of the same workspace (it was keys 0.5.1 and auth 0.6.0).
 
 Consumers pin a git tag, never a branch. The crate has no database, HTTP framework, global state or environment
 reads: the application hands in models, time, keys and storage.
 
 ## `channel`: sealed frames
-- The browser seals every JPEG frame to the session's public key with the hmmly-keys sealed box (HPKE, P-256; pinned
-  `hmmly-keys-core` tag in `Cargo.toml`).
+- The browser seals every JPEG frame to the session's public key with the hmmly-keys sealed box (HPKE, P-256; the workspace's
+  `hmmly-keys-core`).
 - `frame_context(session_id, count, index) -> Vec<u8>` is the sealed-box context, exactly
   `bbn/verify/frames/v1/{session_id}/{count}/{index}`. The browser must build the same bytes; a fixture sealed by the
-  real browser code is part of the tests (`core/tests/fixtures/js_sealed_frames.json`). The prefix is a compatibility
+  real browser code is part of the tests (`crates/hmmly-verification-core/tests/fixtures/js_sealed_frames.json`). The prefix is a compatibility
   contract and is application-specific today; changing it is a breaking change.
 - `open_frames(private_key_pkcs8, session_id, &[Vec<u8>]) -> Result<Vec<Zeroizing<Vec<u8>>>, ChannelError>` opens all
   or none. `ChannelError::Shape` (count outside `MIN_FRAMES..=MAX_FRAMES`, an empty frame, a frame over
@@ -51,7 +51,7 @@ who may call, and the headshot rules (a registered account only; store a `Sealed
   knows (`fingers_4`, `fist_and_palm`, `both_palms`, `blink`).
 
 ## `detect`: the check
-- `Detector::embedded()` loads the models shipped in the crate (`Models::EMBEDDED`, pinned by `core/models/SHA256SUMS`,
+- `Detector::embedded()` loads the models shipped in the crate (`Models::EMBEDDED`, pinned by `crates/hmmly-verification-core/models/SHA256SUMS`,
   checked by a test and by CI). Build it once at start; it first hashes the models against the pinned SHA-256 digests
   and fails with `model_hash_mismatch: <file>` if one differs, and fails if a model does not load. The application
   must then not start.
@@ -60,7 +60,7 @@ who may call, and the headshot rules (a registered account only; store a `Sealed
 - `Detector::check(&[&[u8]] jpeg_frames, Challenge) -> Verdict { passed, reason }`. Only the coarse `Reason` leaves
   the module (no scores, landmarks or pixels). Frames are untrusted input: decoded in memory, size-limited from the
   headers first, and never written anywhere. A NaN score fails closed.
-- Detection accuracy on real webcams has not been measured (see `core/models/NOTICE.md`).
+- Detection accuracy on real webcams has not been measured (see `crates/hmmly-verification-core/models/NOTICE.md`).
 
 ## `attest`: key proof and pass
 - `Attester::new(signing_key_pkcs8, public_key)`: the service's own Ed25519 key, handed in by the application (nothing
@@ -68,8 +68,8 @@ who may call, and the headshot rules (a registered account only; store a `Sealed
   `verification`, otherwise there is no `Attester` (`KEY_PAIR_MISMATCH`, or `BAD_SIGNING_KEY` for an unusable key).
 - `key_proof(session_id, challenge, public_key_b64)` and `pass(session_id, challenge, headshot_sha256)`. The page
   checks the key proof against the pinned public key before it seals a frame.
-- Both are hmmly-auth `Attested` tokens (header type `hmmly-attestation+jwt`; `hmmly-auth-core` pinned in
-  `Cargo.toml`). **Accepting a pass once is the consumer's job** (`hmmly_auth_core::consume_attestation` with an
+- Both are hmmly-auth `Attested` tokens (header type `hmmly-attestation+jwt`; the workspace's
+  `hmmly-auth-core`). **Accepting a pass once is the consumer's job** (`hmmly_auth_core::consume_attestation` with an
   atomic `UsedTokens` store); this crate does not implement it. Errors are `AttestError` with a stable `code()` only.
 
 The contract (single source; changing any value is a breaking change):
@@ -94,8 +94,7 @@ bbn's `AttestationIssuer` (auth-adapter) issues the same values today; the tests
 - `MemoryStore` exists only with feature `testing` (never enable it in a release build).
 
 ## Dependencies
-`hmmly-keys-core` (sealed box) and `hmmly-auth-core` (attestation tokens) as git dependencies pinned by tag and
-lock commit; `tract-onnx` (pure Rust) and `zune-jpeg` for the detector. The crate is **not** free of native code:
+`hmmly-keys-core` (sealed box) and `hmmly-auth-core` (attestation tokens) as path dependencies of the same workspace (a consumer's lock records one source, hmmly-security, for all three); `tract-onnx` (pure Rust) and `zune-jpeg` for the detector. The crate is **not** free of native code:
 `ring` (C/assembly-backed) comes in through `hmmly-auth-core`.
 
 ## Features

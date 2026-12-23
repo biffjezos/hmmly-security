@@ -2,7 +2,7 @@
 """Reference implementation of hmmly-keys part B2 (fingerprints and key pins), standard library only.
 
 It exists to produce the known-answer vectors in hmmly-keys-b2.md and to let anyone cross-check an
-implementation from the spec. Run it: `python3 hmmly-keys-b2-reference.py` prints the vectors.
+implementation from the spec. Run it: `python3 reference-b2.py` prints the vectors.
 """
 import hashlib
 import struct

@@ -1,9 +1,9 @@
-# hmmly-keys API (0.5.1-pre: B2, B1 and sealed box)
+# hmmly-keys API (0.7.0: B2, B1 and sealed box; 0.5.1 in the former hmmly-keys repository is the last standalone release)
 
 > **Review status:** reviewed only by AI agents (the three project agents, with independent re-implementations of the test vectors). There has been **no independent human cryptographic review**. The formats `hk1` (pins) and `hw1` (wrapped key) are provisional and may change.
 
 Consumers pin a git tag, vendor the release files (`hmmly_keys_wasm_bg.wasm`, `hmmly_keys_wasm.js`, `.d.ts`), check
-`SHA256SUMS`/`SRI`, and may rebuild with `scripts/verify-release.sh hmmly-keys-wasm`. No inline script, no eval; needs `wasm-unsafe-eval`.
+`hmmly-keys-wasm.SHA256SUMS`/`hmmly-keys-wasm.SRI` (the wasm, js and d.ts files keep their names; `hmmly-keys-wasm.BUILD-INFO` records commit, tag, crate and tools), and may rebuild with `scripts/verify-release.sh hmmly-keys-wasm hmmly-keys-wasm.SHA256SUMS`. No inline script, no eval; needs `wasm-unsafe-eval`.
 Initialize with the glue's default export (`await init(url)`), then call:
 
 - `fingerprint(ownAccount: string, ownKey: Uint8Array, theirAccount: string, theirKey: Uint8Array) -> string` — 8 groups of 4 digits.
@@ -14,9 +14,9 @@ Initialize with the glue's default export (`await init(url)`), then call:
 Errors are thrown as the exact strings `EMPTY_ACCOUNT`, `EMPTY_KEY`, `BAD_PIN`, `KEY_MISMATCH`. Keys are raw bytes
 (65-byte `0x04`-prefixed P-256 point for bbn), identical on both sides; account ids are stable, non-empty UTF-8. The
 application validates key format and stores pins (opaque strings, per viewer). Semantics, limits and vectors:
-`docs/design-b2.md`.
+`design-b2.md`.
 
-## B1: wrapped private key (pre-release, reviewed only by AI agents; see `docs/design-b1.md`)
+## B1: wrapped private key (pre-release, reviewed only by AI agents; see `design-b1.md`)
 - `wrap_private_key(privateKey: Uint8Array, password: Uint8Array, exportKey: Uint8Array /*64*/, account: string) -> string` — returns an `hw1:` blob. **`privateKey`, `password` and `exportKey` are overwritten with zeros by the call** (also on error); pass copies if you still need them. Salt and nonce are generated inside; there is no way to supply them.
 - Passwords are used byte for byte: normalize them to Unicode NFC (not NFKC) in the application, identically for OPAQUE and here.
 - `unwrap_private_key(blob, password, exportKey, account) -> Uint8Array` — PKCS#8 bytes. Parameter limits are checked before any work. This is also the **unlock** call: standalone, no state kept, and it needs the password as well as the fresh export key (the password is what Argon2id protects; an export-key-only unlock is deliberately not offered). `password` and `exportKey` are overwritten with zeros by the call, also on error.
@@ -28,7 +28,7 @@ Errors (exact strings): `EMPTY_ACCOUNT`, `EMPTY_PASSWORD`, `EMPTY_KEY`, `KEY_TOO
 `PARAMS_BELOW_MINIMUM`, `PARAMS_ABOVE_MAXIMUM`, `DECRYPT_FAILED`, `RNG_FAILED`, `INPUT_TOO_LARGE`, `INTERNAL`. Account at most 1024 bytes, password at most 4096. After migration never fall back to the legacy blob. The application must make the new blob and
 the new OPAQUE record one atomic update on a password change (design-b1.md section 6).
 
-## Sealed box (pre-release, AI-reviewed only; see `docs/design-seal.md`)
+## Sealed box (pre-release, AI-reviewed only; see `design-seal.md`)
 - `generate_sealing_keypair() -> { privateKey: Uint8Array /*PKCS#8*/, publicKey: Uint8Array /*raw 65*/ }`
 - `seal_to_key(recipientPublic: Uint8Array /*raw 65*/, plaintext: Uint8Array, context: Uint8Array) -> Uint8Array` — `context` is mandatory (1-1024 bytes) and domain-separates; plaintext up to 8 MiB; output = 82 + plaintext bytes.
 - `derive_sealing_keypair(accountPrivate: Uint8Array /*PKCS#8*/, label: Uint8Array) -> { privateKey, publicKey }` — deterministic, one-way; **seal to this derived key, never to the account key itself** (label 1-1024 bytes; errors `EMPTY_LABEL`, `TOO_LARGE`, `BAD_PRIVATE_KEY`).

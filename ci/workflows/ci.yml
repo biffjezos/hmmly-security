@@ -46,6 +46,21 @@ jobs:
       - run: cargo install cargo-deny --locked --version 0.22.2
       - run: cargo deny --locked check
 
+  crypto-set:
+    # RUSTSEC-2026-0387 is ignored workspace-wide for hmmly-auth-opaque only (opaque-ke pins crypto-bigint 0.5.5).
+    # These crates must never fall back to it, which the global ignore would hide.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - run: |
+          for crate in hmmly-keys-core hmmly-keys-wasm hmmly-verification-core hmmly-auth-core; do
+            if cargo tree --locked -p "$crate" -i crypto-bigint@0.5.5 >/dev/null 2>&1; then
+              echo "$crate depends on crypto-bigint 0.5.5 (RUSTSEC-2026-0387)" >&2
+              exit 1
+            fi
+          done
+
   audit:
     # Advisory database check on the lockfile, independent of cargo-deny's own copy.
     runs-on: ubuntu-latest
@@ -79,6 +94,9 @@ jobs:
   #   hmmly-auth-axum        tokio/axum networking is not supported.
   #   hmmly-auth-wasm, hmmly-keys-wasm   wasm-bindgen targets wasm32, not the Miri host.
   #   hmmly-verification-core   tract ONNX inference on 13 MB models is impractically slow.
+  # Within hmmly-keys-core Miri runs the unit tests (RFC 9180, RFC 9106, NIST GCM, RFC 5869 vectors; about 5 minutes) and
+  # tests/vectors.rs (about 2 minutes). It does NOT run tests/wrap_vectors.rs (Argon2id at 128 MiB) and tests/seal_vectors.rs
+  # (many P-256 operations; did not finish in 25 minutes). Those two run in the normal test job.
   # The nightly is pinned by date so a Miri change cannot turn the build red unannounced.
   miri:
     runs-on: ubuntu-latest
@@ -86,6 +104,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }
       - run: rustup toolchain install nightly-2026-12-16 --profile minimal --component miri
-      - run: cargo +nightly-2026-12-16 miri test -p hmmly-keys-core --features deterministic
+      - run: cargo +nightly-2026-12-16 miri test -p hmmly-keys-core --features deterministic --lib --test vectors
         env:
           MIRIFLAGS: -Zmiri-disable-isolation

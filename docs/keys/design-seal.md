@@ -98,7 +98,7 @@ Derived sealing key vectors (account key = the PKCS#8 above, whose scalar is byt
 | D2 | `other/v1` | 0 | `{v['D2'][0]}` | `{v['D2'][1]}` |
 | D3 | `headshot/v1` | 1 (test hook: the first valid candidate is treated as invalid, so counter 1 is used) | `{v['D3'][0]}` | `{v['D3'][1]}` |
 
-`docs/reference-seal.py` (Python, `cryptography`) prints them from the RFC text; the Rust code reproduces all three.
+`reference-seal.py` (Python, `cryptography`) prints them from the RFC text; the Rust code reproduces all three.
 The Node smoke test contains a third implementation (WebCrypto only) that opens WASM-sealed data and seals data the WASM opens.
 
 ## 7. Tests

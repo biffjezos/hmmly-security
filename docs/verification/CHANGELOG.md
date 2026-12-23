@@ -1,5 +1,7 @@
 # Changelog
 
+> Entries up to 0.1.2 are from the former `biffjezos/hmmly-verification` repository (paths, tags and git-tag dependencies are those of that repository, kept unchanged as history). From 0.7.0 see the root [CHANGELOG.md](../../CHANGELOG.md).
+
 > **Review status:** written and reviewed only by AI agents. There has been **no independent human review**.
 
 ## Unreleased

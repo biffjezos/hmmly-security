@@ -1,5 +1,7 @@
 # Changelog
 
+> Entries up to 0.5.1 are from the former `biffjezos/hmmly-keys` repository (paths, tags and git-tag dependencies are those of that repository, kept unchanged as history). From 0.7.0 see the root [CHANGELOG.md](../../CHANGELOG.md).
+
 > **Review status:** reviewed only by AI agents (the three project agents, with independent re-implementations of the test vectors). There has been **no independent human cryptographic review**. The formats `hk1` (pins) and `hw1` (wrapped key) are provisional and may change.
 
 ## 0.5.1 (pre-release)
@@ -10,10 +12,10 @@
 - **Breaking (WASM):** `wrap_private_key` and `unwrap_private_key` now overwrite their secret inputs (`privateKey`, `password`, `exportKey`) with zeros before returning, also on error, in the WASM memory and in the caller's arrays; pass copies to keep them. Request from the app for a locked/unlocked session: `unwrap_private_key` is documented as the standalone, stateless unlock call. Argon2id memory is now zeroed on drop (`argon2` `zeroize` feature); output bytes unchanged, all vectors pass. Residual copy of the returned key in WASM memory is documented in API.md. Non-extractable WebCrypto lock pattern documented and covered by the smoke test; no new export.
 
 ## 0.4.1 (pre-release)
-- `derive_sealing_keypair(account_private, label)` (Rust `seal::derive_sealing_keypair`, WASM export of the same name, error `EMPTY_LABEL`): a deterministic, one-way sealing key derived from the account key, so one static key does not serve two protocols; seal to the derived key, never to the account key. Spec `docs/design-seal.md` section 4b, vectors D1-D3. Sealed-box API unchanged. wasm 173,231 bytes.
+- `derive_sealing_keypair(account_private, label)` (Rust `seal::derive_sealing_keypair`, WASM export of the same name, error `EMPTY_LABEL`): a deterministic, one-way sealing key derived from the account key, so one static key does not serve two protocols; seal to the derived key, never to the account key. Spec `design-seal.md` section 4b, vectors D1-D3. Sealed-box API unchanged. wasm 173,231 bytes.
 
 ## 0.4.0 (pre-release)
-- Sealed box (HPKE, RFC 9180, P-256 + HKDF-SHA256 + AES-256-GCM): `generate_sealing_keypair`, `seal_to_key`, `open_sealed`; Rust `hmmly_keys_core::seal`. See `docs/design-seal.md`. Existing exports unchanged. wasm 106,907 -> 171,087 bytes. **v0.4.0 does not contain `derive_sealing_keypair`** (it was added after the tag was created; use 0.4.1 for it).
+- Sealed box (HPKE, RFC 9180, P-256 + HKDF-SHA256 + AES-256-GCM): `generate_sealing_keypair`, `seal_to_key`, `open_sealed`; Rust `hmmly_keys_core::seal`. See `design-seal.md`. Existing exports unchanged. wasm 106,907 -> 171,087 bytes. **v0.4.0 does not contain `derive_sealing_keypair`** (it was added after the tag was created; use 0.4.1 for it).
 
 ## 0.3.0 (pre-release)
 - B1: current Argon2id parameters raised to m=128 MiB, t=3, p=1 (a review found 64 MiB low for an attacker holding the database and the server secrets). Accepted ceiling raised to m<=256 MiB, t<=6; floor unchanged. `blob_needs_rewrap` is now true for 0.2.0-written blobs (64 MiB). New vector W7; W1 is now a below-current vector. API unchanged.

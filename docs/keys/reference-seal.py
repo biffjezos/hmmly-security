@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Reference implementation of the hmmly-keys sealed box (docs/design-seal.md): HPKE RFC 9180 base mode,
+"""Reference implementation of the hmmly-keys sealed box (design-seal.md): HPKE RFC 9180 base mode,
 DHKEM(P-256, HKDF-SHA256) + HKDF-SHA256 + AES-256-GCM, written from the RFC text. Needs `cryptography`.
 Run it to print the known-answer vectors. Implement from the spec, then compare."""
 import struct

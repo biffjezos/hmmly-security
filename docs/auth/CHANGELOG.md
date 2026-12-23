@@ -1,5 +1,7 @@
 # Changelog
 
+> Entries up to 0.6.0 are from the former `biffjezos/hmmly-auth` repository (paths, tags and git-tag dependencies are those of that repository, kept unchanged as history). From 0.7.0 see the root [CHANGELOG.md](../../CHANGELOG.md).
+
 Semver git tags `vX.Y.Z`. While < 1.0 a breaking change bumps the minor version.
 
 ## 0.6.0

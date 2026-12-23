@@ -30,8 +30,10 @@ pub fn fingerprint(
 /// Compare a contact's key with the stored pin (`null` if none). Returns
 /// `{ outcome: "first" | "same" | "changed", verified, pin }`; `pin` is set only for `first` (store it).
 /// For `changed`, `verified` says whether the stored pin had been verified. Never overwrites a stored pin.
-// wasm-bindgen cannot take `Option<&str>`, so the stored pin arrives owned.
-#[allow(clippy::needless_pass_by_value)]
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "wasm-bindgen cannot take `Option<&str>`, so the stored pin arrives owned"
+)]
 #[wasm_bindgen]
 pub fn observe_key(stored: Option<String>, viewer: &str, contact: &str, key: &[u8]) -> Result<JsValue, JsValue> {
     let (observation, pin) = hmmly_keys_core::observe(stored.as_deref(), viewer, contact, key).map_err(thrown)?;

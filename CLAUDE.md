@@ -43,7 +43,7 @@ License: the owner decided the crates carry none and none is added.
 `cargo fmt --all --check`, `cargo build --workspace --locked`, `cargo clippy --workspace --all-targets --all-features --locked -- -D warnings`,
 `cargo test --workspace --all-features --locked`, `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --all-features --locked`.
 Before a release also: `cargo deny --locked check`, `cargo audit`, `cargo +1.91.0 check --workspace --locked --all-targets`,
-`MIRIFLAGS=-Zmiri-disable-isolation cargo +nightly-2026-12-16 miri test -p hmmly-keys-core --features deterministic`, `scripts/test-wasm.sh <crate>` and `scripts/release-assets.sh <crate>` for both wasm crates.
+`MIRIFLAGS=-Zmiri-disable-isolation cargo +nightly-2026-12-16 miri test -p hmmly-keys-core --features deterministic --lib --test vectors`, `scripts/test-wasm.sh <crate>` and `scripts/release-assets.sh <crate>` for both wasm crates.
 
 ## Releases
 - One workspace version, one tag `vX.Y.Z` for everything. Pre-1.0 a breaking change bumps the minor version. A tag never
@@ -51,7 +51,9 @@ Before a release also: `cargo deny --locked check`, `cargo audit`, `cargo +1.91.
 - Pre-merge tags of the source repositories are kept with the prefix `hmmly-auth-`, `hmmly-keys-`, `hmmly-verification-`.
 - Consumers pin a tag (`git = ".../hmmly-security", tag = "vX.Y.Z"`), never a branch. A wasm release publishes
   `SHA256SUMS`, `SRI`, `BUILD-INFO` per browser crate; consumers rebuild and compare.
-- The bot cannot push `.github/workflows` or tags: the owner copies `ci/workflows/*` and tags in the web UI.
+- The bot cannot push `.github/workflows` or tags: the owner copies `ci/workflows/ci.yml` and `ci/workflows/release.yml` to exactly
+  `.github/workflows/ci.yml` and `.github/workflows/release.yml` (the docs' `gh attestation verify --signer-workflow` value names that
+  path) and creates the tags in the web UI.
 - Public repo: never put secrets, peppers, real emails or user data in code, tests, issues or commits.
 
 ## Team protocol
@@ -64,12 +66,12 @@ Before a release also: `cargo deny --locked check`, `cargo audit`, `cargo +1.91.
 - Pull requests: open one only when the gate has allowed everything. Never merge; the owner merges.
 
 ## Open items
-- No independent human security/crypto review yet (auth, keys B1 and seal formats, verification). A release blocker for
-  anything beyond internal use; state it in every README.
+- No independent human security/crypto review yet (auth, keys B1 and seal formats, verification). It is not a release gate
+  (owner's decision); every README says the code was reviewed only by AI agents and that a human review is welcome.
 - Rust version: MSRV is 1.91 and is only ever raised, for all crates together; toolchain pin is 1.97.0.
 - Old repositories (hmmly-auth, hmmly-keys, hmmly-verification) stay live until every app has migrated, builds and deploys.
 
 ## Lint ledger (may only shrink)
-Exceptions carried over from hmmly-verification-core: three `#[expect]` (one `cast_possible_truncation` in
+Exceptions carried over: four `#[expect]`. hmmly-keys-wasm `observe_key`: `needless_pass_by_value` (wasm-bindgen cannot take `Option<&str>`, so the stored pin arrives owned; was a plain `#[allow]`, now an `expect` with its reason). hmmly-verification-core: three `#[expect]` (one `cast_possible_truncation` in
 `detect/image.rs::to_i64`; two `neg_cmp_op_on_partial_ord` in `detect/num.rs`, which make NaN fail closed). PERMANENT.
 The earlier per-repository CLAUDE.md files live only in the imported git history.

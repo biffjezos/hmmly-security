@@ -1,6 +1,6 @@
 # Architecture
 
-hmmly-auth does identity mechanics and nothing else. Everything application-specific plugs in through traits and one generic type parameter.
+This is the design of the auth crates (`hmmly-auth-*`) of the hmmly-security workspace. hmmly-auth does identity mechanics and nothing else. Everything application-specific plugs in through traits and one generic type parameter.
 
 ## Crates
 

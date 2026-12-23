@@ -1,0 +1,40 @@
+[package]
+name         = "hmmly-verification-core"
+description  = "Live-presence check: sealed frame channel, pose detector, sessions and attestation payloads"
+version.workspace      = true
+edition.workspace      = true
+rust-version.workspace = true
+publish.workspace      = true
+
+[dependencies]
+# Sealed box (HPKE, P-256), from this workspace.
+hmmly-keys-core = { workspace = true }
+# ONNX runtime for the pose models: tract is pure Rust and downloads nothing at build or run time. (The crate as a
+# whole is not free of native code: `ring`, which hmmly-auth-core uses, is C/assembly-backed.)
+tract-onnx      = "0.23"
+# JPEG decoding only; frames live in memory and are never written anywhere.
+zune-jpeg       = "0.4"
+# The key proof and the pass are hmmly-auth attestation tokens (issuing only; accepting a pass once is the consumer's job).
+hmmly-auth-core = { workspace = true }
+serde           = { workspace = true }
+# Wipes the private key and the decrypted frames when they are dropped.
+zeroize         = { workspace = true }
+rand            = "0.8"
+tracing         = "0.1"
+# Digest of the headshot frame for the pass; base64 for the public key as the browser gets it.
+sha2            = { workspace = true }
+base64          = { workspace = true }
+
+[features]
+# `store::conformance`: the checks every `HeadshotStore` implementation must pass (for the application's own tests).
+conformance = []
+# `store::MemoryStore`, for the application's tests. Never enable it in a release build.
+testing = []
+
+[dev-dependencies]
+serde_json   = { workspace = true }
+# Builds synthetic JPEGs for the tests only.
+jpeg-encoder = "0.6"
+
+[lints]
+workspace = true

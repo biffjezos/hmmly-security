@@ -1,9 +1,9 @@
-//! Claims, keys, service tokens, assertions, attestations, revocation and policy. No HTTP, no OPAQUE, no database.
+//! Claims, Ed25519 keys, service tokens, assertions, attestations, revocation and policy. No HTTP, no OPAQUE, no database.
 
 mod attempts;
 mod claims;
 mod error;
-mod keys;
+mod header;
 mod kind;
 mod policy;
 mod signer;
@@ -16,8 +16,8 @@ pub use claims::{
     ServiceClaims, new_jti,
 };
 pub use error::Error;
-pub use keys::{Keys, ServiceKeys, UserKeys, bearer};
-pub use kind::{Attested, Forwarded, Kind, Service, SharedSecret, User};
+pub use header::bearer;
+pub use kind::{Attested, Forwarded, Kind, Service, User};
 pub use policy::{
     Any, App, Denied, Policy, Session, TokenStatus, TokenVersionStore, UsedTokens, authenticate, authenticate_session,
     authorize, consume_attestation,

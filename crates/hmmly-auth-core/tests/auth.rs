@@ -1,15 +1,16 @@
 //! Behaviour of claims, keys, policies and revocation.
 
-use std::{collections::HashMap, time::Duration};
+use std::{collections::HashMap, sync::LazyLock, time::Duration};
 
 use hmmly_auth_core::{
-    Any, App, Claims, Denied, Error, Policy, ServiceClaims, ServiceKeys, TokenVersionStore, UserKeys, authenticate,
-    bearer,
+    Any, App, Claims, Denied, Error, Policy, Service, ServiceClaims, Signer, TokenVersionStore, User, Verifier,
+    authenticate, bearer, generate_ed25519,
 };
 use jsonwebtoken::{Algorithm, EncodingKey, Header, encode};
 use serde::{Deserialize, Serialize};
 
-const SECRET: &[u8] = b"test-secret-test-secret-test-secret";
+/// One throwaway key pair for the whole file (private PKCS#8, public).
+static PAIR: LazyLock<(Vec<u8>, Vec<u8>)> = LazyLock::new(|| generate_ed25519().unwrap());
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 struct Ext {
@@ -53,8 +54,12 @@ fn ext() -> Ext {
     Ext { tier: "regular".into(), account_type: "user".into(), nickname: None }
 }
 
-fn keys() -> UserKeys {
-    UserKeys::hs256(SECRET)
+fn signer() -> Signer<User> {
+    Signer::ed25519(&PAIR.0, "k1").unwrap()
+}
+
+fn verifier() -> Verifier<User> {
+    Verifier::new().with_ed25519("k1", &PAIR.1).unwrap()
 }
 
 fn versions(account: &str, tv: u32) -> Versions {
@@ -64,8 +69,8 @@ fn versions(account: &str, tv: u32) -> Versions {
 #[test]
 fn claims_round_trip_with_flattened_extension() {
     let claims = Claims::new("u1", "user", Some(3), Duration::from_mins(1), ext());
-    let token = keys().issue(&claims).unwrap();
-    let back: Claims<Ext> = keys().verify_user(&token).unwrap();
+    let token = signer().issue(&claims).unwrap();
+    let back: Claims<Ext> = verifier().verify_user(&token).unwrap();
     assert_eq!(back, claims);
 }
 
@@ -85,71 +90,81 @@ fn extension_reusing_a_registered_name_is_refused() {
         role: String,
     }
     let claims = Claims::new("u1", "user", None, Duration::from_mins(1), Bad { role: "admin".into() });
-    assert!(matches!(keys().issue(&claims), Err(Error::Internal(_))));
+    assert!(matches!(signer().issue(&claims), Err(Error::Internal(_))));
 }
 
 #[test]
 fn unit_extension_works() {
     let claims = Claims::new("u1", "user", None, Duration::from_mins(1), ());
-    let token = keys().issue(&claims).unwrap();
-    assert_eq!(keys().verify_user::<()>(&token).unwrap().sub, "u1");
+    let token = signer().issue(&claims).unwrap();
+    assert_eq!(verifier().verify_user::<()>(&token).unwrap().sub, "u1");
 }
 
 #[test]
-fn wrong_secret_expired_and_other_algorithms_are_rejected() {
+fn wrong_key_expired_and_other_algorithms_are_rejected() {
     let claims = Claims::new("u1", "user", Some(0), Duration::from_mins(1), ext());
-    let token = keys().issue(&claims).unwrap();
-    assert_eq!(
-        UserKeys::hs256(b"other-secret-other-secret-other!").verify_user::<Ext>(&token),
-        Err(Error::TokenInvalid)
-    );
+    let token = signer().issue(&claims).unwrap();
+    let (_, other_public) = generate_ed25519().unwrap();
+    let other = Verifier::<User>::new().with_ed25519("k1", &other_public).unwrap();
+    assert_eq!(other.verify_user::<Ext>(&token), Err(Error::TokenInvalid));
 
     let mut expired = claims.clone();
     expired.iat -= 10_000;
     expired.exp -= 10_000;
-    assert_eq!(keys().verify_user::<Ext>(&keys().issue(&expired).unwrap()), Err(Error::TokenInvalid));
+    assert_eq!(verifier().verify_user::<Ext>(&signer().issue(&expired).unwrap()), Err(Error::TokenInvalid));
 
-    // Same secret, different HMAC algorithm: the pinned algorithm must refuse it.
-    let hs512 = encode(&Header::new(Algorithm::HS512), &claims, &EncodingKey::from_secret(SECRET)).unwrap();
-    assert_eq!(keys().verify_user::<Ext>(&hs512), Err(Error::TokenInvalid));
+    // HMAC tokens are never accepted, with or without the key id, whatever bytes serve as the secret
+    // (here the public key itself, the classic algorithm-confusion attack).
+    for alg in [Algorithm::HS256, Algorithm::HS384, Algorithm::HS512] {
+        for kid in [Some("k1".to_owned()), None] {
+            let mut header = Header::new(alg);
+            header.kid = kid;
+            let hmac = encode(&header, &claims, &EncodingKey::from_secret(&PAIR.1)).unwrap();
+            assert_eq!(verifier().verify_user::<Ext>(&hmac), Err(Error::TokenInvalid), "{alg:?}");
+        }
+    }
 
     // An unsigned token with `alg: none`.
     let none = "eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.eyJzdWIiOiJ1MSJ9.";
-    assert_eq!(keys().verify_user::<Ext>(none), Err(Error::TokenInvalid));
+    assert_eq!(verifier().verify_user::<Ext>(none), Err(Error::TokenInvalid));
 }
 
 #[test]
 fn user_and_service_tokens_are_not_interchangeable() {
-    let service = ServiceKeys::hs256(b"service-secret-service-secret-12");
-    let token = service.issue(&ServiceClaims::new("gateway", Duration::from_mins(1))).unwrap();
+    let (private, public) = generate_ed25519().unwrap();
+    let signer_service = Signer::<Service>::ed25519(&private, "gateway").unwrap();
+    let service = Verifier::<Service>::new().with_ed25519("gateway", &public).unwrap();
+    let token = signer_service.issue(&ServiceClaims::new("gateway", Duration::from_mins(1))).unwrap();
     assert_eq!(service.verify_service(&token).unwrap().sub, "gateway");
-    assert_eq!(keys().verify_user::<Ext>(&token), Err(Error::TokenInvalid));
+    assert_eq!(verifier().verify_user::<Ext>(&token), Err(Error::TokenInvalid));
 
-    let user = keys().issue(&Claims::new("u1", "user", None, Duration::from_mins(1), ext())).unwrap();
+    let user = signer().issue(&Claims::new("u1", "user", None, Duration::from_mins(1), ext())).unwrap();
     assert_eq!(service.verify_service(&user), Err(Error::ServiceTokenInvalid));
 
-    // Even with the same secret, a token whose role is not `service` is refused.
-    let same = ServiceKeys::hs256(SECRET);
+    // Even with a matching key and key id, a token whose role is not `service` is refused.
+    let named_like_the_user = Signer::<User>::ed25519(&private, "u1").unwrap();
+    let user = named_like_the_user.issue(&Claims::new("u1", "user", None, Duration::from_mins(1), ext())).unwrap();
+    let same = Verifier::<Service>::new().with_ed25519("u1", &public).unwrap();
     assert_eq!(same.verify_service(&user), Err(Error::NotServiceToken));
 }
 
 #[tokio::test]
 async fn revocation_matches_token_version_and_fails_closed() {
-    let token = keys().issue(&Claims::new("u1", "user", Some(2), Duration::from_mins(1), ext())).unwrap();
-    let ok = authenticate::<Test, Any>(&keys(), &versions("u1", 2), &token).await;
+    let token = signer().issue(&Claims::new("u1", "user", Some(2), Duration::from_mins(1), ext())).unwrap();
+    let ok = authenticate::<Test, Any>(&verifier(), &versions("u1", 2), &token).await;
     assert_eq!(ok.unwrap().sub, "u1");
-    let stale = authenticate::<Test, Any>(&keys(), &versions("u1", 3), &token).await;
+    let stale = authenticate::<Test, Any>(&verifier(), &versions("u1", 3), &token).await;
     assert_eq!(stale.unwrap_err(), Error::TokenRevoked);
-    let gone = authenticate::<Test, Any>(&keys(), &Versions::default(), &token).await;
+    let gone = authenticate::<Test, Any>(&verifier(), &Versions::default(), &token).await;
     assert_eq!(gone.unwrap_err(), Error::TokenRevoked);
 }
 
 #[tokio::test]
 async fn tokens_without_a_version_are_not_revocable_under_any_but_are_under_strict_policies() {
-    let guest = keys().issue(&Claims::new("g1", "guest", None, Duration::from_mins(1), ext())).unwrap();
-    assert!(authenticate::<Test, Any>(&keys(), &Versions::default(), &guest).await.is_ok());
+    let guest = signer().issue(&Claims::new("g1", "guest", None, Duration::from_mins(1), ext())).unwrap();
+    assert!(authenticate::<Test, Any>(&verifier(), &Versions::default(), &guest).await.is_ok());
 
-    let err = authenticate::<Test, Strict>(&keys(), &Versions::default(), &guest).await;
+    let err = authenticate::<Test, Strict>(&verifier(), &Versions::default(), &guest).await;
     assert_eq!(err.unwrap_err(), Error::TokenRevoked);
 }
 
@@ -171,8 +186,8 @@ async fn policy_denial_carries_its_code_and_skips_the_store() {
             if c.role == "admin" { Ok(()) } else { Err(Denied("ADMIN_REQUIRED")) }
         }
     }
-    let token = keys().issue(&Claims::new("u1", "user", Some(0), Duration::from_mins(1), ext())).unwrap();
-    let err = authenticate::<Boom, Admin>(&keys(), &Exploding, &token).await.unwrap_err();
+    let token = signer().issue(&Claims::new("u1", "user", Some(0), Duration::from_mins(1), ext())).unwrap();
+    let err = authenticate::<Boom, Admin>(&verifier(), &Exploding, &token).await.unwrap_err();
     assert_eq!((err.code(), err.status()), ("ADMIN_REQUIRED", 403));
 }
 

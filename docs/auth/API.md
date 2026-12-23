@@ -14,15 +14,16 @@ hmmly-auth-axum   = { git = "https://github.com/biffjezos/hmmly-security", tag =
 ```rust
 // Claims on the wire: { sub, role, tv?, iat, exp, jti?, ...your fields }
 let claims = Claims::new(account_id, "user", Some(token_version), Duration::from_secs(3600), MyExt { .. });
-let token  = user_keys.issue(&claims)?;                  // Err if MyExt reuses sub/role/tv/iat/exp/iss/aud/jti, or the role is "service"
-let back: Claims<MyExt> = user_keys.verify_user(&token)?; // signature + expiry, algorithm pinned to HS256
+let token  = user_signer.issue(&claims)?;                      // Err if MyExt reuses sub/role/tv/iat/exp/iss/aud/jti, or the role is "service"
+let back: Claims<MyExt> = user_verifier.verify_user(&token)?;  // signature (Ed25519 only), kid, expiry
 ```
-- `UserKeys::hs256(secret: &[u8])`, `ServiceKeys::hs256(secret)`: separate types, so a user token never verifies as a service token. Secrets are yours to supply; the library reads no environment.
-- Service tokens: `ServiceClaims::new(name, ttl)`, `service_keys.issue(&claims)`, `service_keys.verify_service(token)` (also requires `role == "service"`).
+- Every token is signed with Ed25519 and carries a key id (`kid`). There is no shared-secret (HMAC/HS256) form: a token with any HMAC algorithm in its header, or with no `kid`, is refused. Keys are yours to supply; the library reads no environment.
+- `Signer<User>` and `Signer<Service>` (and the matching `Verifier`s) are separate types, so a user token never verifies as a service token.
+- Service tokens: `ServiceClaims::new(name, ttl)`, `service_signer.issue(&claims)`, `service_verifier.verify_service(token)` (also requires `role == "service"`).
 - The role `service` belongs to service tokens: a user token cannot carry it (issuing refuses, verifying refuses), so a service token never passes as a user token.
 - `claims.jti` (optional) is a token id for per-token revocation; `new_jti()` makes one (128 random bits, 32 lowercase hex). See Authentication and policy.
 - `bearer(header_value) -> &str` strips an optional `Bearer ` prefix.
-- `Keys` (above) is the simple setup: one shared HS256 secret that signs and verifies. For Ed25519, key ids, rotation and services that must not be able to sign, use `Signer` and `Verifier` (next section). Everything in this section keeps working.
+- `Signer` and `Verifier` are described in the next section.
 
 ## Signing and verifying with separate keys (`Signer`, `Verifier`)
 
@@ -34,23 +35,20 @@ let signer = Signer::<User>::ed25519(&private, "k1")?.issuer("authority").audien
 let token  = signer.issue(&claims)?;
 
 let verifier = Verifier::<User>::new()
-    .with_ed25519("k1", &public)?                                // key set: kid -> (algorithm, key)
+    .with_ed25519("k1", &public)?                                // key set: kid -> public key
     .expect_issuer("authority").expect_audience("api");
 let claims: Claims<MyExt> = verifier.verify_user(&token)?;
 ```
-- The algorithm is fixed by the key-set entry, never read from the token: a token whose header names another algorithm is refused (so an HS256 token "signed" with a public key is useless). The key is chosen by the token's `kid`; an unknown `kid` is refused.
-- `Signer::hs256(secret)` and `Verifier::with_hs256(secret)` are the legacy shared-secret entry (no `kid`; it matches tokens that carry none, such as every token from 0.1). `signer.verifier()` gives the verify-only counterpart of a signer.
+- The algorithm is never read from the token: a token whose header names any algorithm but EdDSA is refused (so an HS256 token "signed" with a public key is useless). The key is chosen by the token's `kid`; a token with no `kid` or an unknown one is refused.
+- `signer.verifier()` gives the verify-only counterpart of a signer.
 - `.leeway(Duration)` changes the clock leeway (default 60 s for user and service tokens, as in 0.1; 5 s for assertions).
 - Extensions may not use `iss` or `aud` as field names (like `sub`, `role`, `tv`, `iat`, `exp`).
 
-### Rolling out new keys without logging anyone out
-1. Give the verifiers the new public key next to the old secret: `Verifier::new().with_ed25519("k1", &public)?.with_hs256(&old_secret)?`. Tokens without a `kid` match the HS256 entry, tokens with `kid: k1` the Ed25519 key.
-2. Switch the issuers to `Signer::ed25519`.
-3. After the longest token lifetime, drop `.with_hs256(..)`.
-4. To rotate an Ed25519 key later, add the new public key under a new `kid` (both verify), switch the signer, then remove the old `kid`.
+### Rotating a key without logging anyone out
+Add the new public key under a new `kid` (both verify), switch the signer, and after the longest token lifetime remove the old `kid`.
 
 ### Per-service keys
-Give each service its own key: `Signer::<Service>::ed25519(&private, "gateway")`. The key id is the service name, and `issue` refuses any `sub` other than it. A `Verifier<Service>` holding the public keys also refuses a token whose `sub` differs from the `kid` it was signed with, so a service that holds only its own key cannot mint a token claiming to be another. A token with no `kid` (the legacy shared secret) keeps any `sub`.
+Give each service its own key: `Signer::<Service>::ed25519(&private, "gateway")`. The key id is the service name, and `issue` refuses any `sub` other than it. A `Verifier<Service>` holding the public keys also refuses a token whose `sub` differs from the `kid` it was signed with, so a service that holds only its own key cannot mint a token claiming to be another.
 
 ## Identity assertions (`Assertion`, `AssertionSigner`, `AssertionVerifier`)
 
@@ -85,7 +83,7 @@ let a: Attestation<MyExt> = verifier.verify_attestation(&token)?;              /
 let a: Attestation<MyExt> = consume_attestation(&verifier, &used, &token).await?; // verifies AND accepts it once
 ```
 - Claims: `sub`, `iss` (must equal the key id the token is signed with, so one issuer cannot mint for another), `aud` (required), `jti` (required), `iat`, `exp`, plus your flattened extension.
-- Type `hmmly-attestation+jwt`; user, service and assertion verifiers refuse it and it refuses theirs, even if one key were registered for all four kinds. There is no shared-secret (HS256) constructor.
+- Type `hmmly-attestation+jwt`; user, service and assertion verifiers refuse it and it refuses theirs, even if one key were registered for all four kinds. They are Ed25519 like every other token.
 - Lifetime: at most `MAX_ATTESTATION_TTL` (30 minutes). `Attestation::new` refuses a longer or zero lifetime, and the verifier refuses any token whose `exp - iat` is above the limit, which `verifier.max_ttl(d)` can lower but never raise. Tokens issued in the future (beyond a 5 s leeway) and `exp <= iat` are refused. Leeway is 5 s.
 - `jti`: 32 to 64 lowercase hex characters (at least 128 bits), checked by the verifier.
 - Single use: implement `UsedTokens::first_use(&self, jti, expires_at) -> Result<bool, Error>` as ONE atomic insert-if-absent (a unique index or `SET NX`), returning `true` only for the first call; keep the id until `expires_at` plus a minute. `consume_attestation` then gives `AttestationUsed` for a second use and an error (never acceptance) if the store fails. A token that does not verify is not recorded, so a refused attempt does not burn a good attestation; a good one is burned even if your later steps fail. A read-then-write deny list is not enough: two parallel requests could both pass.
@@ -103,8 +101,8 @@ impl Policy<Mine> for Admin {
     // fn revocable(c) -> bool { true }   // default: token version must match the store
 }
 
-let claims = authenticate::<Mine, Admin>(&user_keys, &versions, token).await?;              // refuses revoked AND locked sessions
-let session = authenticate_session::<Mine, Any>(&user_keys, &versions, token).await?;       // lets a locked one through: session.claims, session.is_locked()
+let claims = authenticate::<Mine, Admin>(&user_verifier, &versions, token).await?;              // refuses revoked AND locked sessions
+let session = authenticate_session::<Mine, Any>(&user_verifier, &versions, token).await?;       // lets a locked one through: session.claims, session.is_locked()
 ```
 - `TokenVersionStore::token_version(&self, account) -> Result<Option<u32>, Error>`; `None` = account gone = revoked.
 - Per-session state (optional): a token with a `jti` is also checked by `TokenVersionStore::token_status(&self, jti) -> Result<TokenStatus, Error>` with `TokenStatus::{Active, Locked, Revoked}`, after the version check, on every path through `authenticate` (so on every axum `Auth` extractor), even when the policy is not `revocable` (guests have no version). One lookup answers both questions. A token without a `jti` never causes the call, so apps that do not use it pay nothing; such a token cannot be revoked per token or locked. The method has a default that FAILS CLOSED: a store that does not implement it refuses tokens that carry a `jti` (`INTERNAL`), it never waves them through. A store error refuses the token. Writing the state (logout, lock, unlock) is your own store operation, keyed by `jti`; keep revoked ids until the token's own `exp`. Assertions carry no `jti` and are not looked up (their 30 s lifetime bounds the lag).
@@ -115,7 +113,7 @@ let session = authenticate_session::<Mine, Any>(&user_keys, &versions, token).aw
 
 ## axum (`hmmly-auth-axum`)
 
-State must provide, via `FromRef`, only verify-only keys: `Arc<Verifier<User>>` and `Arc<Mine::Versions>` for `Auth`; `Arc<Verifier<Service>>` for `ServiceAuth`; `Arc<AssertionVerifier>` for `Asserted`. (A `Keys` setup passes `Arc::new(keys.verifier().clone())`.)
+State must provide, via `FromRef`, only verify-only keys: `Arc<Verifier<User>>` and `Arc<Mine::Versions>` for `Auth`; `Arc<Verifier<Service>>` for `ServiceAuth`; `Arc<AssertionVerifier>` for `Asserted`.
 
 ```rust
 async fn me(Auth { claims, .. }: Auth<Mine, Any>) -> String { claims.sub }                  // `Authorization: Bearer`, revocation checked, locked sessions refused

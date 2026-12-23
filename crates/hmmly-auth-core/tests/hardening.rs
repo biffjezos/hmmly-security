@@ -4,13 +4,13 @@ use std::time::Duration;
 
 use hmmly_auth_core::{
     Assertion, AssertionSigner, AssertionVerifier, Claims, Error, MAX_ASSERTION_TTL, Service, ServiceClaims, Signer,
-    User, UserKeys, Verifier, Verify, generate_ed25519,
+    User, Verifier, Verify, generate_ed25519,
 };
 use jsonwebtoken::{Algorithm, EncodingKey, Header, encode};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
-const SECRET: &[u8] = b"legacy-secret-legacy-secret-legacy!";
+const SECRET: &[u8] = b"hmac-test-secret-hmac-test-secret-1";
 const TTL: Duration = Duration::from_mins(1);
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -78,7 +78,6 @@ fn debug_output_never_prints_key_material() {
     // (That a `Verifier` cannot issue is a compile-fail doctest on `Verifier`.)
     let (signer, _) = user_signer("k1");
     assert_eq!(format!("{:?} {:?}", signer, signer.verifier().unwrap()), "Signer(..) Verifier(..)");
-    assert_eq!(format!("{:?}", UserKeys::hs256(SECRET)), "Keys(..)");
 }
 
 #[test]
@@ -103,28 +102,42 @@ fn key_ids_select_keys_and_support_rotation() {
 }
 
 #[test]
-fn a_set_must_not_hold_duplicate_ids_or_two_legacy_entries() {
+fn a_set_must_not_hold_duplicate_ids_or_a_bad_key() {
     let (_, public) = pair();
     let set = Verifier::<User>::new().with_ed25519("k1", &public).unwrap();
     assert!(set.clone().with_ed25519("k1", &public).is_err());
-    assert!(Verifier::<User>::new().with_hs256(SECRET).unwrap().with_hs256(SECRET).is_err());
     assert!(Verifier::<User>::new().with_ed25519("k", &public[..16]).is_err());
 }
 
 #[test]
-fn mixed_algorithm_sets_let_a_migration_run_without_logging_anyone_out() {
-    let (signer, public) = user_signer("k1");
-    let migrating = Verifier::<User>::new().with_ed25519("k1", &public).unwrap().with_hs256(SECRET).unwrap();
+fn a_token_without_a_key_id_is_refused() {
+    let (private, public) = pair();
+    let verifier = Verifier::<User>::new().with_ed25519("k1", &public).unwrap();
+    let payload = json!({ "sub": "u1", "role": "user", "iat": 1, "exp": 4_102_444_800_u64, "tier": "x" });
+    let sign = |kid: Option<&str>| {
+        let mut header = Header::new(Algorithm::EdDSA);
+        header.kid = kid.map(str::to_owned);
+        encode(&header, &payload, &EncodingKey::from_ed_der(&private)).unwrap()
+    };
+    assert!(!verified(&verifier, &sign(None)), "a valid signature without a key id is not enough");
+    assert!(verified(&verifier, &sign(Some("k1"))), "sanity: the same token with the key id passes");
+}
 
-    let old_token = UserKeys::hs256(SECRET).issue(&claims()).unwrap(); // issued before the switch, no kid
-    assert!(verified(&migrating, &old_token));
-    assert!(verified(&migrating, &signer.issue(&claims()).unwrap()));
-    assert!(!verified(&migrating, &UserKeys::hs256(b"another-secret-another-secret-12").issue(&claims()).unwrap()));
-
-    // Later the legacy entry is dropped and old tokens stop verifying.
-    let finished = Verifier::<User>::new().with_ed25519("k1", &public).unwrap();
-    assert!(!verified(&finished, &old_token));
-    assert!(verified(&finished, &signer.issue(&claims()).unwrap()));
+#[test]
+fn hmac_tokens_are_refused_for_every_kind_and_key_id() {
+    let (private, public) = pair();
+    let payload = json!({ "sub": "u1", "role": "user", "iat": 1, "exp": 4_102_444_800_u64, "tier": "x" });
+    let users = Verifier::<User>::new().with_ed25519("k1", &public).unwrap();
+    let services = Verifier::<Service>::new().with_ed25519("u1", &public).unwrap();
+    for secret in [SECRET, public.as_slice(), private.as_slice()] {
+        for kid in [None, Some("k1".to_owned()), Some("u1".to_owned())] {
+            let mut header = Header::new(Algorithm::HS256);
+            header.kid = kid;
+            let token = forge(&header, &payload, secret);
+            assert!(!verified(&users, &token));
+            assert!(services.verify_service(&token).is_err());
+        }
+    }
 }
 
 #[test]
@@ -210,15 +223,6 @@ fn relabel(token: &str, kid: &str) -> String {
     header["kid"] = kid.into();
     parts[0] = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(serde_json::to_vec(&header).unwrap());
     parts.join(".")
-}
-
-#[test]
-fn the_legacy_shared_service_secret_keeps_working_during_migration() {
-    let legacy = hmmly_auth_core::ServiceKeys::hs256(SECRET);
-    let token = legacy.issue(&ServiceClaims::new("anything", TTL)).unwrap();
-    let (_, public, _) = service_signer("gateway");
-    let migrating = Verifier::<Service>::new().with_ed25519("gateway", &public).unwrap().with_hs256(SECRET).unwrap();
-    assert_eq!(migrating.verify_service(&token).unwrap().sub, "anything");
 }
 
 fn assertion_pair() -> (AssertionSigner, Vec<u8>) {

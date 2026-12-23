@@ -24,14 +24,13 @@ pub struct Claims<E> {
 ```
 Registered claim names are fixed (`sub`, `role`, `tv`, `iat`, `exp`, `jti`, `auth_time`; `iss`, `aud` are stamped) so extension fields cannot shadow them. `E` must not reuse those names; a test rejects colliding extension types. `tv` is the token version used for revocation; tokens without it (e.g. guests) are not revocable by version unless a policy says so. `jti` is an optional token id that names a session, for per-token revocation and locking (see below). `auth_time` is when the password was last proven (login or re-authentication).
 
-`ServiceClaims { sub, role, exp, iat: Option<u64> }` is a separate type signed with `ServiceKeys`. User and service tokens use separate key types so a user token can never be verified as a service token or the reverse.
+`ServiceClaims { sub, role, exp, iat: Option<u64> }` is a separate type signed with a `Signer<Service>`. User and service tokens use separate signer and verifier types so a user token can never be verified as a service token or the reverse.
 
 ## Keys
 
 Three parts, each doing one thing:
-- `Signer<K>` issues tokens. It has one key and a pinned algorithm (HS256, or Ed25519 with a key id), and stamps `iss`/`aud`, the key id and the token type into what it signs.
-- `Verifier<K>` verifies. It holds a small key set: entries of key id, algorithm and key. The token's `kid` picks the entry; the algorithm comes from the entry and a token whose header says otherwise is refused. A token with no `kid` matches the one legacy HS256 entry, which exists so a rollout can run without logging anyone out. A verifier has no way to issue, so a service that only verifies cannot be used to mint tokens.
-- `Keys<K>` (`UserKeys`, `ServiceKeys`) is the original one-secret setup, built from a `Signer` and a `Verifier`.
+- `Signer<K>` issues tokens. It has one Ed25519 key with a key id, and stamps `iss`/`aud`, the key id and the token type into what it signs.
+- `Verifier<K>` verifies. It holds a small key set: entries of key id and Ed25519 public key. The token's `kid` picks the entry; a token with no `kid`, an unknown one, or a header algorithm other than EdDSA (HS256 included) is refused. A verifier has no way to issue, so a service that only verifies cannot be used to mint tokens.
 
 `K` is a sealed marker: `User`, `Service`, `Forwarded` (assertions) or `Attested` (attestations). It fixes the JWT header `typ` (`JWT`, `JWT`, `hmmly-assertion+jwt`, `hmmly-attestation+jwt`), the default clock leeway (60 s, 60 s, 5 s, 5 s), an optional lifetime ceiling and the rules that differ below. `User` and `Service` share the type `JWT` (the format predates the library and is a compatibility contract), so they are separated by the role `service`, which only service tokens may carry (`User::bound` and `Signer<User>::issue` both refuse it), and by keeping one key per kind. The HS256 constructors exist only for kinds that implement the sealed `SharedSecret` marker; `Attested` does not, so attestations are Ed25519 only at compile time. `Signer::sign` and `Verifier::claims` are the only places a JWT is built or parsed.
 
@@ -55,7 +54,7 @@ pub trait Policy<A: App> {
     fn check(claims: &Claims<A::Ext>) -> Result<(), Denied>;      // Denied(&'static str) = stable code
     fn revocable(claims: &Claims<A::Ext>) -> bool { true }       // fail closed by default
 }
-pub async fn authenticate<A: App, P: Policy<A>>(keys: &UserKeys, versions: &A::Versions, token: &str)
+pub async fn authenticate<A: App, P: Policy<A>>(keys: &impl Verify<User>, versions: &A::Versions, token: &str)
     -> Result<Claims<A::Ext>, Error>;    // refuses locked sessions
 pub async fn authenticate_session<A: App, P: Policy<A>>(..) -> Result<Session<A::Ext>, Error>;   // Session { claims, is_locked() }
 ```
@@ -63,7 +62,7 @@ pub async fn authenticate_session<A: App, P: Policy<A>>(..) -> Result<Session<A:
 
 `TokenVersionStore::token_version(&self, account) -> Result<Option<u32>, Error>`; `None` means the account no longer exists. Policy is checked before the store, so refused requests never cost a lookup.
 
-axum: `Auth<A, P>` is the one extractor (destructure with `Auth { claims, .. }`). State must provide `Arc<UserKeys>` and `Arc<A::Versions>` through `FromRef`. `ServiceAuth` reads the `x-service-token` header, needs `Arc<ServiceKeys>`, and requires `role == "service"`. Both reject with `Rejection(Error)`, which answers with the error's status and `{ "code": ... }`; wrap or map it for your own messages (a newtype, because `Error` and axum's `IntoResponse` are both foreign to the axum crate).
+axum: `Auth<A, P>` is the one extractor (destructure with `Auth { claims, .. }`). State must provide `Arc<Verifier<User>>` and `Arc<A::Versions>` through `FromRef`. `ServiceAuth` reads the `x-service-token` header, needs `Arc<Verifier<Service>>`, and requires `role == "service"`. Both reject with `Rejection(Error)`, which answers with the error's status and `{ "code": ... }`; wrap or map it for your own messages (a newtype, because `Error` and axum's `IntoResponse` are both foreign to the axum crate).
 
 ## OPAQUE
 
@@ -138,7 +137,7 @@ One enum, `Error`, with `code() -> &'static str` and `status() -> u16`; `hmmly-a
 | `INTERNAL` | 500 | store or crypto failure; `Debug` shows the detail for your logs, `Display` and clients never do |
 
 ## Security rules baked into the design
-- Algorithm pinned; tokens never choose it. Separate key types for user and service tokens; attestations have no shared-secret form.
+- Algorithm pinned to Ed25519; tokens never choose it, and every token needs a key id. No shared-secret (HMAC) form exists for any kind.
 - Fail closed: unknown account, missing version, store error all deny.
 - Secrets are never logged or included in errors. State tokens come from the OS random generator (128 bits).
 - No PII in claims by default: `E` is whatever the application chooses, and the docs recommend identifiers only.

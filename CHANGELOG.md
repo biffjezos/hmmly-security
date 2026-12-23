@@ -5,7 +5,14 @@ One release train for all crates. Per-crate history before the merge: `docs/auth
 
 ## Unreleased (0.7.0)
 - BREAKING (hmmly-auth-core), owner's rule "no legacy code, no backwards compatibility": removed `Verifier::accept_unscoped_until`, the `unscoped_until` setting and `Kind::ALLOW_UNSCOPED`, with their tests (`tokens_in_the_previous_system_shape_still_verify`, the window cases of the issuer/audience and assertion tests) and the statements that old-system tokens and records keep verifying. A verifier that expects an issuer or audience accepts no token without it. Token and record formats are unchanged. No consuming app called `accept_unscoped_until` (checked by the gate).
-- The three repositories are merged into this workspace with their history. No crate API changed.
+- BREAKING (hmmly-auth-core), owner's decision, no shim and no fallback: HS256 and every shared-secret path are removed.
+  Gone: `Signer::hs256`, `Verifier::with_hs256`, `Keys`, `UserKeys`, `ServiceKeys` (and `Keys::hs256`), the `SharedSecret`
+  trait, and the no-`kid` entry. Every token is Ed25519 and must carry a `kid`: a token with an HMAC algorithm in its header
+  (HS256, HS384, HS512) or without a `kid` is refused, with tests. `Kind::bound` now takes the key id as `&str`.
+  `hmmly-auth-axum` needs `Arc<Verifier<User>>` / `Arc<Verifier<Service>>` as before. Migration: `Signer::<K>::ed25519(&pkcs8, "kid")`
+  and `Verifier::<K>::new().with_ed25519("kid", &public)` (`generate_ed25519()` makes a pair; `signer.verifier()` gives the
+  matching verifier). The `bearer` helper is unchanged. Checked by the gate: no consumer on its default branch calls the removed items.
+- The three repositories are merged into this workspace with their history. Apart from the two breaking changes above no crate API changed.
 - All crates share one version, one MSRV (1.91; was 1.87 keys, 1.88 auth, 1.91 verification), one lint table, one lockfile.
 - `hmmly-verification-core` takes `hmmly-keys-core` and `hmmly-auth-core` from the workspace, not from git tags.
 - Constant `Duration`s use `from_mins`/`from_hours` (clippy `duration_suboptimal_units` at MSRV 1.91); same values.

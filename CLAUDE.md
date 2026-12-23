@@ -41,7 +41,7 @@ Crate names are unchanged from the source repositories on purpose; renames are b
 `cargo fmt --all --check`, `cargo build --workspace --locked`, `cargo clippy --workspace --all-targets --all-features --locked -- -D warnings`,
 `cargo test --workspace --all-features --locked`, `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --all-features --locked`.
 Before a release also: `cargo deny check`, `cargo audit`, `cargo +1.91.0 check --workspace --locked --all-targets`,
-`cargo +nightly miri test -p hmmly-auth-core --lib`, `scripts/test-wasm.sh <crate>` and `scripts/release-assets.sh <crate>` for both wasm crates.
+`MIRIFLAGS=-Zmiri-disable-isolation cargo +nightly-2026-12-16 miri test -p hmmly-keys-core --features deterministic`, `scripts/test-wasm.sh <crate>` and `scripts/release-assets.sh <crate>` for both wasm crates.
 
 ## Releases
 - One workspace version, one tag `vX.Y.Z` for everything. Pre-1.0 a breaking change bumps the minor version. A tag never
@@ -70,4 +70,4 @@ Before a release also: `cargo deny check`, `cargo audit`, `cargo +1.91.0 check -
 ## Lint ledger (may only shrink)
 Exceptions carried over from hmmly-verification-core: three `#[expect]` (one `cast_possible_truncation` in
 `detect/image.rs::to_i64`; two `neg_cmp_op_on_partial_ord` in `detect/num.rs`, which make NaN fail closed). PERMANENT.
-The earlier per-repository CLAUDE.md files are kept for reference in `docs/legacy-claude-md/` until superseded.
+The earlier per-repository CLAUDE.md files live only in the imported git history.

@@ -52,7 +52,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }
-      - run: cargo install cargo-audit --locked
+      - run: cargo install cargo-audit --locked --version 0.23.0
       - run: cargo audit --deny warnings
 
   wasm:
@@ -71,12 +71,21 @@ jobs:
       - run: scripts/test-wasm.sh ${{ matrix.crate }}
       - run: MAX_WASM_BYTES=${{ matrix.budget }} scripts/release-assets.sh ${{ matrix.crate }} dist/release/${{ matrix.crate }}
 
-  # Unsafe-free is enforced by `forbid(unsafe_code)`; Miri still catches UB inside dependencies reached by our tests.
-  # Slow, so it runs only on the pure logic crates and not on the Argon2 / ONNX heavy ones.
+  # `forbid(unsafe_code)` covers our code; Miri still checks the unsafe code inside dependencies that our tests reach.
+  # Crates Miri does NOT run (this list may only shrink):
+  #   hmmly-auth-core        `ring` is C/assembly and cannot run in Miri; its throttle tests use wall-clock windows
+  #                          that Miri's slow interpreter overruns (a timing artifact, not undefined behavior).
+  #   hmmly-auth-opaque      Argon2 (32-64 MiB) is impractically slow under Miri.
+  #   hmmly-auth-axum        tokio/axum networking is not supported.
+  #   hmmly-auth-wasm, hmmly-keys-wasm   wasm-bindgen targets wasm32, not the Miri host.
+  #   hmmly-verification-core   tract ONNX inference on 13 MB models is impractically slow.
+  # The nightly is pinned by date so a Miri change cannot turn the build red unannounced.
   miri:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }
-      - run: rustup toolchain install nightly --profile minimal --component miri
-      - run: cargo +nightly miri test -p hmmly-auth-core --lib
+      - run: rustup toolchain install nightly-2026-12-16 --profile minimal --component miri
+      - run: cargo +nightly-2026-12-16 miri test -p hmmly-keys-core --features deterministic
+        env:
+          MIRIFLAGS: -Zmiri-disable-isolation

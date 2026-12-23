@@ -1,6 +1,6 @@
 //! Ed25519 keys, key sets and rotation, issuer/audience checks, per-service keys and assertions.
 
-use std::time::{Duration, SystemTime};
+use std::time::Duration;
 
 use hmmly_auth_core::{
     Assertion, AssertionSigner, AssertionVerifier, Claims, Error, MAX_ASSERTION_TTL, Service, ServiceClaims, Signer,
@@ -143,12 +143,8 @@ fn issuer_and_audience_are_stamped_and_enforced() {
     let unscoped = Signer::<User>::ed25519(&private, "k1").unwrap().issue(&claims()).unwrap();
     let strict = base().expect_issuer("authority").expect_audience("api");
     assert!(!verified(&strict, &unscoped));
-    // ...except inside the migration window, and never when iss/aud are present but wrong.
-    let future = SystemTime::now() + Duration::from_hours(1);
-    let past = SystemTime::now() - Duration::from_hours(1);
-    assert!(verified(&strict.clone().accept_unscoped_until(future), &unscoped));
-    assert!(!verified(&strict.clone().accept_unscoped_until(past), &unscoped));
-    assert!(!verified(&base().expect_audience("other-api").accept_unscoped_until(future), &token));
+    // ...there is no exception, and a token whose iss/aud are present but wrong is refused too.
+    assert!(!verified(&base().expect_audience("other-api"), &token));
 }
 
 #[test]
@@ -275,7 +271,7 @@ fn assertions_and_other_tokens_cannot_stand_in_for_each_other() {
 }
 
 #[test]
-fn the_unscoped_window_never_applies_to_assertions() {
+fn an_assertion_without_an_audience_is_refused() {
     let (private, public) = pair();
     // An assertion with NO audience cannot be built through the library, so forge one by hand with the
     // real key, key id, issuer and token type.
@@ -286,11 +282,10 @@ fn the_unscoped_window_never_applies_to_assertions() {
         json!({ "sub": "u1", "role": "admin", "iss": "gateway", "iat": 1, "exp": 4_102_444_800_u64, "tier": "x" });
     let forged = encode(&header, &payload, &EncodingKey::from_ed_der(&private)).unwrap();
 
-    let window = SystemTime::now() + Duration::from_hours(1);
-    let verifier = assertion_verifier(&public, "users").accept_unscoped_until(window);
-    assert_eq!(verifier.verify_assertion::<Ext>(&forged), Err(Error::AssertionInvalid), "no aud, window open");
+    let verifier = assertion_verifier(&public, "users");
+    assert_eq!(verifier.verify_assertion::<Ext>(&forged), Err(Error::AssertionInvalid), "no aud");
     // The type also requires `aud`, so check the verifier's own rule on the raw claims.
-    assert!(verifier.verify::<serde_json::Value>(&forged).is_none(), "the window must not excuse a missing aud");
+    assert!(verifier.verify::<serde_json::Value>(&forged).is_none(), "a missing aud is never excused");
 
     // Sanity: the same token WITH the right audience is accepted, so the refusal above is about `aud`.
     let mut with_aud = payload.clone();

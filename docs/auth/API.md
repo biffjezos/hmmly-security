@@ -48,7 +48,6 @@ let claims: Claims<MyExt> = verifier.verify_user(&token)?;
 2. Switch the issuers to `Signer::ed25519`.
 3. After the longest token lifetime, drop `.with_hs256(..)`.
 4. To rotate an Ed25519 key later, add the new public key under a new `kid` (both verify), switch the signer, then remove the old `kid`.
-5. To start requiring `iss`/`aud`: add `.expect_issuer(..)`/`.expect_audience(..)` and `.accept_unscoped_until(deadline)`; until the deadline tokens with no `iss`/`aud` are still accepted, tokens with a wrong one never are.
 
 ### Per-service keys
 Give each service its own key: `Signer::<Service>::ed25519(&private, "gateway")`. The key id is the service name, and `issue` refuses any `sub` other than it. A `Verifier<Service>` holding the public keys also refuses a token whose `sub` differs from the `kid` it was signed with, so a service that holds only its own key cannot mint a token claiming to be another. A token with no `kid` (the legacy shared secret) keeps any `sub`.
@@ -67,7 +66,7 @@ let verifier = AssertionVerifier::new().with_ed25519("gw1", &gateway_public)?.ex
 let assertion: Assertion<MyExt> = verifier.verify_assertion(&token)?;   // .into_claims() gives ordinary Claims for your Policy
 ```
 - Assertions have their own token type (`typ: hmmly-assertion+jwt`): assertion verifiers refuse anything else, and user and service verifiers refuse assertions, even when the same key and issuer are used by mistake.
-- The audience is the one service the assertion is for. The unscoped migration window never applies to assertions.
+- The audience is the one service the assertion is for.
 - The service does not look up revocation: the gateway did, and the 30 s lifetime (5 s leeway) bounds how long a revocation can lag. There is no replay store; the lifetime is the only limit.
 
 ## Attestations (`Attestation`, `AttestationSigner`, `AttestationVerifier`)
@@ -86,7 +85,7 @@ let a: Attestation<MyExt> = verifier.verify_attestation(&token)?;              /
 let a: Attestation<MyExt> = consume_attestation(&verifier, &used, &token).await?; // verifies AND accepts it once
 ```
 - Claims: `sub`, `iss` (must equal the key id the token is signed with, so one issuer cannot mint for another), `aud` (required), `jti` (required), `iat`, `exp`, plus your flattened extension.
-- Type `hmmly-attestation+jwt`; user, service and assertion verifiers refuse it and it refuses theirs, even if one key were registered for all four kinds. There is no shared-secret (HS256) constructor and no unscoped migration window.
+- Type `hmmly-attestation+jwt`; user, service and assertion verifiers refuse it and it refuses theirs, even if one key were registered for all four kinds. There is no shared-secret (HS256) constructor.
 - Lifetime: at most `MAX_ATTESTATION_TTL` (30 minutes). `Attestation::new` refuses a longer or zero lifetime, and the verifier refuses any token whose `exp - iat` is above the limit, which `verifier.max_ttl(d)` can lower but never raise. Tokens issued in the future (beyond a 5 s leeway) and `exp <= iat` are refused. Leeway is 5 s.
 - `jti`: 32 to 64 lowercase hex characters (at least 128 bits), checked by the verifier.
 - Single use: implement `UsedTokens::first_use(&self, jti, expires_at) -> Result<bool, Error>` as ONE atomic insert-if-absent (a unique index or `SET NX`), returning `true` only for the first call; keep the id until `expires_at` plus a minute. `consume_attestation` then gives `AttestationUsed` for a second use and an error (never acceptance) if the store fails. A token that does not verify is not recorded, so a refused attempt does not burn a good attestation; a good one is burned even if your later steps fail. A read-then-write deny list is not enough: two parallel requests could both pass.

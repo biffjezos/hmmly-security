@@ -4,6 +4,7 @@ One release train for all crates. Per-crate history before the merge: `docs/auth
 `docs/keys/CHANGELOG.md` (last 0.5.1), `docs/verification/CHANGELOG.md` (last 0.1.2).
 
 ## Unreleased (0.7.0)
+- BREAKING (hmmly-auth-core), owner's rule "no legacy code, no backwards compatibility": removed `Verifier::accept_unscoped_until`, the `unscoped_until` setting and `Kind::ALLOW_UNSCOPED`, with their tests (`tokens_in_the_previous_system_shape_still_verify`, the window cases of the issuer/audience and assertion tests) and the statements that old-system tokens and records keep verifying. A verifier that expects an issuer or audience accepts no token without it. Token and record formats are unchanged. No consuming app called `accept_unscoped_until` (checked by the gate).
 - The three repositories are merged into this workspace with their history. No crate API changed.
 - All crates share one version, one MSRV (1.91; was 1.87 keys, 1.88 auth, 1.91 verification), one lint table, one lockfile.
 - `hmmly-verification-core` takes `hmmly-keys-core` and `hmmly-auth-core` from the workspace, not from git tags.

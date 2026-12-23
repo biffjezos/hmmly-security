@@ -14,8 +14,6 @@ pub trait Kind: sealed::Sealed + 'static {
     const TYP: &'static str;
     /// Seconds of clock leeway when checking expiry.
     const LEEWAY_SECS: u64;
-    /// Whether the unscoped migration window may apply (never for assertions).
-    const ALLOW_UNSCOPED: bool;
     /// Whether a verifier is useless without an expected audience (assertions, attestations).
     const NEEDS_AUDIENCE: bool;
     /// The longest `exp - iat` a verifier may accept, in seconds. `None`: no limit (and `iat` is not required).
@@ -77,7 +75,6 @@ impl SharedSecret for Forwarded {}
 impl Kind for User {
     const TYP: &'static str = "JWT";
     const LEEWAY_SECS: u64 = 60;
-    const ALLOW_UNSCOPED: bool = true;
     const NEEDS_AUDIENCE: bool = false;
 
     /// Service tokens share the type `JWT`; the role `service` belongs to them alone, so a service token never
@@ -90,7 +87,6 @@ impl Kind for User {
 impl Kind for Service {
     const TYP: &'static str = "JWT";
     const LEEWAY_SECS: u64 = 60;
-    const ALLOW_UNSCOPED: bool = true;
     const NEEDS_AUDIENCE: bool = false;
 
     /// A token signed with a per-service key (it has a `kid`) may only name that service as `sub`,
@@ -103,14 +99,12 @@ impl Kind for Service {
 impl Kind for Forwarded {
     const TYP: &'static str = "hmmly-assertion+jwt";
     const LEEWAY_SECS: u64 = 5;
-    const ALLOW_UNSCOPED: bool = false;
     const NEEDS_AUDIENCE: bool = true;
 }
 
 impl Kind for Attested {
     const TYP: &'static str = "hmmly-attestation+jwt";
     const LEEWAY_SECS: u64 = 5;
-    const ALLOW_UNSCOPED: bool = false;
     const NEEDS_AUDIENCE: bool = true;
     const MAX_TTL_SECS: Option<u64> = Some(MAX_ATTESTATION_TTL.as_secs());
 

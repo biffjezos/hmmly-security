@@ -1,10 +1,7 @@
 //! Verification keys. A [`Verifier`] holds no secret that could sign (except a legacy HS256 entry,
 //! which exists only so old tokens keep working during a migration).
 
-use std::{
-    marker::PhantomData,
-    time::{Duration, SystemTime},
-};
+use std::{marker::PhantomData, time::Duration};
 
 use jsonwebtoken::{Algorithm, DecodingKey, Validation, decode, decode_header};
 use serde::de::DeserializeOwned;
@@ -48,7 +45,6 @@ pub struct Verifier<K> {
     entries: Vec<Entry>,
     issuer: Option<String>,
     audience: Option<String>,
-    unscoped_until: Option<SystemTime>,
     leeway: u64,
     max_ttl: Option<u64>,
     kind: PhantomData<fn() -> K>,
@@ -74,7 +70,6 @@ impl<K: Kind> Verifier<K> {
             entries: Vec::new(),
             issuer: None,
             audience: None,
-            unscoped_until: None,
             leeway: K::LEEWAY_SECS,
             max_ttl: K::MAX_TTL_SECS,
             kind: PhantomData,
@@ -118,14 +113,6 @@ impl<K: Kind> Verifier<K> {
         self
     }
 
-    /// Until `deadline`, also accept tokens that carry no `iss`/`aud` at all (issued before they were
-    /// required). A token with the wrong `iss`/`aud` is never accepted. Not available for assertions.
-    #[must_use]
-    pub fn accept_unscoped_until(mut self, deadline: SystemTime) -> Self {
-        self.unscoped_until = Some(deadline);
-        self
-    }
-
     /// Clock leeway when checking expiry. Defaults: 60 s for user and service tokens, 5 s for assertions.
     #[must_use]
     pub fn leeway(mut self, leeway: Duration) -> Self {
@@ -144,7 +131,7 @@ impl<K: Kind> Verifier<K> {
         }
         let mut validation = Validation::new(entry.alg);
         validation.leeway = self.leeway;
-        validation.validate_aud = false; // checked below, with the migration window
+        validation.validate_aud = false; // checked below
         let Value::Object(claims) = decode::<Value>(token, &entry.key, &validation).ok()?.claims else {
             return None;
         };
@@ -168,12 +155,10 @@ impl<K: Kind> Verifier<K> {
         if K::NEEDS_AUDIENCE && self.audience.is_none() {
             return false;
         }
-        let window_open = K::ALLOW_UNSCOPED && self.unscoped_until.is_some_and(|deadline| SystemTime::now() < deadline);
         let matches = |expected: &Option<String>, name: &str| match (expected, claims.get(name)) {
             (None, _) => true,
             (Some(expected), Some(Value::String(found))) => expected == found,
-            (Some(_), None) => window_open,
-            (Some(_), Some(_)) => false,
+            (Some(_), _) => false,
         };
         matches(&self.issuer, "iss") && matches(&self.audience, "aud")
     }

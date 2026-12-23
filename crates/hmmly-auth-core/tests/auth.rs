@@ -96,25 +96,6 @@ fn unit_extension_works() {
 }
 
 #[test]
-fn tokens_in_the_previous_system_shape_still_verify() {
-    // Field names and optionality as issued before the library existed (user and guest tokens).
-    let now = Claims::new("x", "user", None, Duration::from_mins(10), ()).iat;
-    let user = serde_json::json!({
-        "sub": "u1", "nickname": "n", "sex": "f", "age": 30, "role": "user", "tier": "regular",
-        "tv": 2, "exp": now + 600, "iat": now, "account_type": "user"
-    });
-    let guest = serde_json::json!({
-        "sub": "g1", "role": "guest", "tier": "guest", "account_type": "guest", "exp": now + 600, "iat": now
-    });
-    let sign =
-        |v: &serde_json::Value| encode(&Header::new(Algorithm::HS256), v, &EncodingKey::from_secret(SECRET)).unwrap();
-    let u: Claims<Ext> = keys().verify_user(&sign(&user)).unwrap();
-    assert_eq!((u.tv, u.ext.nickname.as_deref()), (Some(2), Some("n")));
-    let g: Claims<Ext> = keys().verify_user(&sign(&guest)).unwrap();
-    assert_eq!((g.tv, g.role.as_str()), (None, "guest"));
-}
-
-#[test]
 fn wrong_secret_expired_and_other_algorithms_are_rejected() {
     let claims = Claims::new("u1", "user", Some(0), Duration::from_mins(1), ext());
     let token = keys().issue(&claims).unwrap();

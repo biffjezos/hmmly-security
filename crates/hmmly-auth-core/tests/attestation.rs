@@ -281,19 +281,16 @@ fn extensions_cannot_shadow_a_registered_claim() {
 }
 
 #[test]
-fn the_unscoped_migration_window_does_not_exist_for_attestations() {
+fn an_attestation_without_an_audience_is_never_accepted() {
     let s = setup();
-    let window = Verifier::<Attested>::new()
-        .with_ed25519("verification", &s.public)
-        .unwrap()
-        .expect_audience("authority")
-        .accept_unscoped_until(SystemTime::now() + Duration::from_hours(1));
+    let verifier =
+        Verifier::<Attested>::new().with_ed25519("verification", &s.public).unwrap().expect_audience("authority");
     let mut p = payload(now(), now() + 60);
     p.as_object_mut().unwrap().remove("aud");
     // Through the generic path too (the typed struct would refuse a missing `aud` by itself).
-    assert!(window.verify::<Value>(&forge_good(&s, &p)).is_none(), "no aud is never accepted, window or not");
-    assert!(window.verify_attestation::<Ext>(&forge_good(&s, &p)).is_err());
-    assert!(window.verify_attestation::<Ext>(&forge_good(&s, &payload(now(), now() + 60))).is_ok(), "sanity");
+    assert!(verifier.verify::<Value>(&forge_good(&s, &p)).is_none(), "no aud is never accepted");
+    assert!(verifier.verify_attestation::<Ext>(&forge_good(&s, &p)).is_err());
+    assert!(verifier.verify_attestation::<Ext>(&forge_good(&s, &payload(now(), now() + 60))).is_ok(), "sanity");
 }
 
 #[test]

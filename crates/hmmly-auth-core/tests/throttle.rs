@@ -50,6 +50,9 @@ impl AttemptStore for Shared {
     async fn fail(&self, key: &str, window: Duration) -> Result<(), Error> {
         self.0.fail(key, window).await
     }
+    async fn take(&self, key: &str, max: u32, window: Duration) -> Result<bool, Error> {
+        self.0.take(key, max, window).await
+    }
     async fn clear(&self, key: &str) -> Result<(), Error> {
         self.0.clear(key).await
     }
@@ -165,4 +168,27 @@ async fn memory_attempts_cap_their_size_but_keep_counting_known_keys() {
     assert_eq!(store.count("a").await.unwrap(), 2, "an existing key still counts");
     assert!(store.retry_after("a").await.unwrap().is_some_and(|d| d <= LONG));
     assert_eq!(store.retry_after("missing").await.unwrap(), None);
+}
+
+#[tokio::test]
+async fn an_accounts_actions_are_counted_up_to_the_limit_and_recover() {
+    let t = throttle(Limits { per_account: Some(limit(2, SHORT)), ..Limits::default() });
+    assert_eq!(t.admit_account("a").await.unwrap(), Decision::Allowed);
+    assert_eq!(t.admit_account("a").await.unwrap(), Decision::Allowed);
+    let wait = limited(t.admit_account("a").await.unwrap());
+    assert!(wait > Duration::ZERO && wait <= SHORT, "{wait:?}");
+    assert_eq!(t.admit_account("b").await.unwrap(), Decision::Allowed, "another account is unaffected");
+    sleep(PAST_SHORT);
+    assert_eq!(t.admit_account("a").await.unwrap(), Decision::Allowed);
+
+    let unlimited = throttle(Limits::default());
+    assert_eq!(unlimited.admit_account("a").await.unwrap(), Decision::Allowed);
+
+    // A store that cannot count refuses: the error reaches the caller.
+    let full = Throttle::new(
+        MemoryAttempts::new(0),
+        Limits { per_account: Some(limit(2, LONG)), ..Limits::default() },
+        TrustedProxies::none(),
+    );
+    assert!(full.admit_account("a").await.is_err());
 }

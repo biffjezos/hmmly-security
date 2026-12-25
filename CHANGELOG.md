@@ -4,6 +4,8 @@ One release train for all crates. Per-crate history before the merge: `docs/auth
 `docs/keys/CHANGELOG.md` (last 0.5.1), `docs/verification/CHANGELOG.md` (last 0.1.2).
 
 ## Unreleased (0.7.0)
+- hmmly-auth-core: `Throttle::admit_account` limits an account's actions (bbn's message send limit). `AttemptStore`
+  gains the required, atomic `take`; hmmly-auth-opaque's `conformance::attempts` checks it.
 - hmmly-auth-core: the session limit (`open_slot`, `SlotStore`, `Slot`, `SlotRequest`, `SlotRefused`,
   `conformance::slots`), moved from bbn's auth adapter (owner's decision). Storage, the limit's number and further
   reasons for a slot to be dead are the application's.

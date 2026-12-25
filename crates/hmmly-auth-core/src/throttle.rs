@@ -25,7 +25,7 @@ pub struct Limits {
     pub per_ip: Option<Limit>,
     /// Requests over all clients.
     pub global: Option<Limit>,
-    /// Failed proofs per account (identifier).
+    /// Failed proofs per account (identifier), or an account's actions counted with [`Throttle::admit_account`].
     pub per_account: Option<Limit>,
 }
 
@@ -128,6 +128,17 @@ impl<A: AttemptStore> Throttle<A> {
             self.attempts.fail(key, limit.window).await?;
         }
         Ok(Decision::Allowed)
+    }
+
+    /// Count one action of `account` against the per-account limit, atomically: parallel calls cannot overshoot.
+    /// A refused action is not counted. Do not use one store both for this and for failed proofs.
+    pub async fn admit_account(&self, account: &str) -> Result<Decision, Error> {
+        let Some(limit) = self.limits.per_account else { return Ok(Decision::Allowed) };
+        let key = account_key(account);
+        if self.attempts.take(&key, limit.max, limit.window).await? {
+            return Ok(Decision::Allowed);
+        }
+        Ok(Decision::Limited { retry_after: self.attempts.retry_after(&key).await?.unwrap_or(limit.window) })
     }
 
     /// Whether `account` is currently over its failure limit. Counts nothing.

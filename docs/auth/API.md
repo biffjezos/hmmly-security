@@ -166,6 +166,17 @@ pub struct SessionCookie(pub &'static str);                  // .set(token), .cl
 ```
 The cookie is `HttpOnly; Secure; SameSite=Strict; Path=/`. Never allow a CORS preflight for `X-Requested-With`.
 
+## Security headers (`hmmly-auth-axum`)
+```rust
+let site = SecurityHeaders::new(CspMode::parse(value)?, "/csp-report")?   // a new report key every start
+    .image_source("https://tiles.example")?.connect_source("https://api.example")?
+    .permissions_policy("camera=(self)");                                  // default: everything off
+site.apply(host, response.headers_mut());                                  // every response
+match site.report(key /* ?k= */, &headers, &body) { Err(status) => status, Ok(violation) => /* log it, 204 */ }
+```
+Sends nosniff, `X-Frame-Options: DENY`, referrer policy, HSTS, COOP and the policy (own origin only; WebAssembly may
+compile; no inline script or style). Limit how often you log a violation: any visitor can read the report key.
+
 ## OPAQUE server (`hmmly-auth-opaque`)
 
 ```rust

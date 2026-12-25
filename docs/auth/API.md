@@ -230,7 +230,7 @@ Run both routes with the `MaybeLocked` extractor (a plain `Auth` refuses a locke
 
 Stores you implement (native `async fn`, no `dyn`):
 - `CredentialStore::{by_identifier(&Identifier), by_account(&str)} -> Option<Credential { account, identifier, record }>`. Rebuild identifiers with `Identifier::from_stored(bytes)` and store `identifier.as_bytes()`.
-- `SessionStore::{put(key, bytes, ttl), take(key)}`: `take` must return a value once. `AttemptStore::{count(key), fail(key, window), clear(key)}`.
+- `SessionStore::{put(key, bytes, ttl), take(key)}`: `take` must return a value once. `AttemptStore::{count(key), fail(key, window), take(key, max, window) -> bool, clear(key)}`: `take` records only under `max`, atomically.
 - Check yours with `hmmly_auth_opaque::conformance::{sessions, attempts}` (feature `conformance`).
 - For several replicas, back `SessionStore` and `AttemptStore` with shared storage; the in-memory ones are for one process.
 
@@ -293,10 +293,11 @@ throttle.check_account(&identifier_hex).await?.into_result()?;    // Decision ->
 throttle.record_failure(&identifier_hex).await?;   // or record_success(..) to clear
 ```
 - To limit FAILED attempts per client address (a token or password check of your own), key the account calls by the client address: `let client = ip_key(throttle.proxies().client_ip(peer, forwarded_for));` then `throttle.check_account(&client)` BEFORE the check (over the limit: refuse without looking at the credential), `record_failure(&client)` after a wrong one and `record_success(&client)` after a right one. Configure `Limits::per_account`; use a throttle of its own for this. `ip_key` groups IPv6 by its /64.
+- `throttle.admit_account(account).await?` counts one action against `per_account` atomically (e.g. messages sent); a refused one is not counted. Use a store of its own, not the one for failed proofs.
 - `Admitted<A>` needs `Arc<Throttle<A>>` in state and the server started with `into_make_service_with_connect_info::<SocketAddr>()`; without connection info all requests share one bucket (it limits too much, never too little). Rejections carry `Retry-After` (whole seconds, at least 1). A refused request is not counted, so being refused does not extend the wait.
 - **Client address.** `TrustedProxies::none()` (the default) uses the socket address and ignores `X-Forwarded-For` entirely. `TrustedProxies::hops(n)` takes the `n`-th entry from the RIGHT of `X-Forwarded-For`: each trusted proxy appends the address it received the request from, so entries further left are client-supplied and ignored. Set `n` to the real number of proxies and make sure the service is reachable only through them, otherwise a client can forge the header. Too few entries or an unparseable entry falls back to the socket address.
 - Unknown identifiers are counted exactly like known ones, so the limits reveal nothing about which accounts exist. Keys are `ip:<addr>`, `global` and `acct:<account>`; if the store is shared with OPAQUE lockouts (`login:`, `pw:`) the names do not collide.
-- `AttemptStore` (count, fail, clear and the optional `retry_after`) now lives in `hmmly-auth-core`; `hmmly_auth_opaque::AttemptStore` and `MemoryAttempts` remain as re-exports. A store that cannot report the remaining window may keep the default `retry_after`; callers then wait the full window. `MemoryAttempts` caps its size (new keys are refused at the cap).
+- `AttemptStore` (count, fail, take, clear and the optional `retry_after`) now lives in `hmmly-auth-core`; `hmmly_auth_opaque::AttemptStore` and `MemoryAttempts` remain as re-exports. A store that cannot report the remaining window may keep the default `retry_after`; callers then wait the full window. `MemoryAttempts` caps its size (new keys are refused at the cap).
 - Checks and increments are not atomic across processes: with several replicas the limits are approximate unless the store makes `fail` atomic. Counting every request in a shared database is a write per request; one replica with the in-memory store is fine until you need more.
 
 ## Error codes

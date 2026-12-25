@@ -15,6 +15,9 @@ pub trait AttemptStore: Send + Sync {
     fn count(&self, key: &str) -> impl Future<Output = Result<u32, Error>> + Send;
     /// Record an event; starts a new window of length `window` if none is active.
     fn fail(&self, key: &str, window: Duration) -> impl Future<Output = Result<(), Error>> + Send;
+    /// Record an event only if fewer than `max` are in the active window, in ONE atomic step; `false` if not. A
+    /// refused event is not recorded.
+    fn take(&self, key: &str, max: u32, window: Duration) -> impl Future<Output = Result<bool, Error>> + Send;
     /// Forget the key (after a success).
     fn clear(&self, key: &str) -> impl Future<Output = Result<(), Error>> + Send;
     /// How long until the key's active window ends, if the store knows. Used for `Retry-After`; a store that
@@ -46,6 +49,25 @@ impl MemoryAttempts {
     }
 }
 
+impl MemoryAttempts {
+    /// Record an event if fewer than `max` are active, under one lock.
+    fn record(&self, key: &str, max: u32, window: Duration) -> Result<bool, Error> {
+        let now = Instant::now();
+        let mut counters = lock(&self.counters);
+        counters.retain(|_, (_, ends)| *ends > now);
+        let count = counters.get(key).map_or(0, |(n, _)| *n);
+        if count >= max {
+            return Ok(false);
+        }
+        if counters.len() >= self.capacity && !counters.contains_key(key) {
+            return Err(Error::internal("attempt store is full"));
+        }
+        let ends = counters.get(key).map_or(now + window, |(_, ends)| *ends);
+        counters.insert(key.to_owned(), (count.saturating_add(1), ends));
+        Ok(true)
+    }
+}
+
 impl Default for MemoryAttempts {
     fn default() -> Self {
         Self::new(100_000)
@@ -59,14 +81,11 @@ impl AttemptStore for MemoryAttempts {
     }
 
     async fn fail(&self, key: &str, window: Duration) -> Result<(), Error> {
-        let now = Instant::now();
-        let mut counters = lock(&self.counters);
-        counters.retain(|_, (_, ends)| *ends > now);
-        if counters.len() >= self.capacity && !counters.contains_key(key) {
-            return Err(Error::internal("attempt store is full"));
-        }
-        counters.entry(key.to_owned()).or_insert((0, now + window)).0 += 1;
-        Ok(())
+        self.record(key, u32::MAX, window).map(|_| ())
+    }
+
+    async fn take(&self, key: &str, max: u32, window: Duration) -> Result<bool, Error> {
+        self.record(key, max, window)
     }
 
     async fn clear(&self, key: &str) -> Result<(), Error> {

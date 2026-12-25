@@ -7,6 +7,7 @@ mod header;
 mod kind;
 mod policy;
 mod signer;
+mod static_token;
 mod throttle;
 mod verifier;
 
@@ -23,6 +24,7 @@ pub use policy::{
     authorize, consume_attestation,
 };
 pub use signer::{Signer, generate_ed25519};
+pub use static_token::{MAX_STATIC_TOKEN_BYTES, MIN_STATIC_TOKEN_CHARS, StaticToken};
 pub use throttle::{Decision, Limit, Limits, Throttle, TrustedProxies, ip_key};
 pub use verifier::{Verifier, Verify};
 

@@ -50,6 +50,17 @@ Add the new public key under a new `kid` (both verify), switch the signer, and a
 ### Per-service keys
 Give each service its own key: `Signer::<Service>::ed25519(&private, "gateway")`. The key id is the service name, and `issue` refuses any `sub` other than it. A `Verifier<Service>` holding the public keys also refuses a token whose `sub` differs from the `kid` it was signed with, so a service that holds only its own key cannot mint a token claiming to be another.
 
+## Static server token (`StaticToken`)
+For a server with no accounts: one secret, set by the operator. It takes the token itself; reading the request header is the caller's.
+
+```rust
+// Fails (never "no authentication") when the value is missing, under 32 or over 4096 characters, not printable ASCII
+// without spaces, or in `published` (placeholders that appear in your repository).
+let token = StaticToken::new(std::env::var("API_TOKEN").ok(), PUBLISHED)?;
+token.matches(bearer_value) // the token after "Bearer " (e.g. from a framework's layer), compared in constant time
+```
+The application reads its own environment and routes. To limit failed attempts, see Throttling.
+
 ## Identity assertions (`Assertion`, `AssertionSigner`, `AssertionVerifier`)
 
 A gateway that has already verified a user token can forward the identity to a service as a short-lived, signed assertion, instead of the service trusting plain headers.

@@ -8,7 +8,7 @@ depend on released tags, never on path copies. The current consolidation plan li
 ## Layout
 | Crate | Concern |
 |---|---|
-| `hmmly-auth-core` | claims, keys, signer/verifier, service tokens, assertions, policy, revocation, throttle. No HTTP, no OPAQUE. |
+| `hmmly-auth-core` | claims, keys, signer/verifier, service tokens, assertions, policy, revocation, throttle, static server token. No HTTP, no OPAQUE. |
 | `hmmly-auth-opaque` | OPAQUE cipher suite, wire format, client; with `server` also identifiers, flows, stores. |
 | `hmmly-auth-axum` | axum extractors only. |
 | `hmmly-auth-wasm` | browser OPAQUE client (cdylib). |

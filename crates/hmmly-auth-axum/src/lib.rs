@@ -1,5 +1,5 @@
 //! axum extractors for hmmly-auth: [`Auth`] for user tokens ([`MaybeLocked`] where a locked session must pass),
-//! [`ServiceAuth`] for service tokens and [`Asserted`] for identity assertions forwarded by a gateway.
+//! [`ServiceAuth`] for service tokens ([`CalledBy`] where only one service may call) and [`Asserted`] for identity assertions forwarded by a gateway.
 //!
 //! The extractors read verify-only keys from your state through [`FromRef`]: `Arc<Verifier<User>>`
 //! (and `Arc<A::Versions>` for revocation) for [`Auth`], `Arc<Verifier<Service>>` for [`ServiceAuth`],
@@ -157,6 +157,37 @@ where
             return Err(Rejection(Error::NoServiceToken));
         }
         Arc::<Verifier<Service>>::from_ref(state).verify_service(token).map(Self).map_err(Rejection)
+    }
+}
+
+/// The one service a route accepts calls from, by the name in its service tokens.
+pub trait ServiceName {
+    /// The expected `sub`.
+    const NAME: &'static str;
+}
+
+/// A verified service token of the service `C` and of no other: a route only that service may call. For a route that
+/// acts for a user, take [`Asserted`] after it, so the caller is checked first.
+pub struct CalledBy<C: ServiceName> {
+    /// The verified claims of the calling service.
+    pub claims: ServiceClaims,
+    service: PhantomData<fn() -> C>,
+}
+
+impl<S, C> FromRequestParts<S> for CalledBy<C>
+where
+    S: Send + Sync,
+    C: ServiceName,
+    Arc<Verifier<Service>>: FromRef<S>,
+{
+    type Rejection = Rejection;
+
+    async fn from_request_parts(parts: &mut Parts, state: &S) -> Result<Self, Rejection> {
+        let ServiceAuth(caller) = ServiceAuth::from_request_parts(parts, state).await?;
+        if caller.sub != C::NAME {
+            return Err(Rejection(Error::Denied("CALLER_NOT_ALLOWED")));
+        }
+        Ok(Self { claims: caller, service: PhantomData })
     }
 }
 

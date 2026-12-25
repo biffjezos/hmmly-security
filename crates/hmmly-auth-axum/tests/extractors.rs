@@ -9,7 +9,7 @@ use axum::{
     http::{Request, StatusCode},
     routing::get,
 };
-use hmmly_auth_axum::{Asserted, Auth, MaybeLocked, ServiceAuth};
+use hmmly_auth_axum::{Asserted, Auth, CalledBy, MaybeLocked, ServiceAuth, ServiceName};
 use hmmly_auth_core::{
     Any, App, Assertion, AssertionSigner, AssertionVerifier, Claims, Denied, Error, Policy, Service, ServiceClaims,
     Signer, TokenStatus, TokenVersionStore, User, Verifier, generate_ed25519,
@@ -53,6 +53,11 @@ impl Policy<Demo> for Admin {
     fn check(c: &Claims<Ext>) -> Result<(), Denied> {
         if c.role == "admin" { Ok(()) } else { Err(Denied("ADMIN_REQUIRED")) }
     }
+}
+
+struct Gateway;
+impl ServiceName for Gateway {
+    const NAME: &'static str = "gateway";
 }
 
 #[derive(Clone)]
@@ -120,6 +125,11 @@ fn app(state: &State) -> Router {
         .route("/internal", get(|ServiceAuth(claims): ServiceAuth| async move { claims.sub }))
         .route("/asserted", get(|Asserted { claims, .. }: Asserted<Demo, Any>| async move { claims.sub }))
         .route("/asserted-admin", get(|_: Asserted<Demo, Admin>| async { "ok" }))
+        .route("/gateway-only", get(|CalledBy { claims, .. }: CalledBy<Gateway>| async move { claims.sub }))
+        .route(
+            "/from-gateway",
+            get(|_: CalledBy<Gateway>, Asserted { claims, .. }: Asserted<Demo, Any>| async move { claims.sub }),
+        )
         .with_state(state.clone())
 }
 
@@ -301,4 +311,41 @@ async fn services_work_with_ed25519_keys_and_verify_only_state() {
         call(&app, "/me", Some(("authorization", format!("Bearer {token}")))).await,
         (StatusCode::OK, "u1".into())
     );
+}
+
+#[tokio::test]
+async fn a_route_for_one_caller_refuses_every_other_service_and_still_needs_the_assertion() {
+    let mut state = state();
+    let mut keys = Verifier::<Service>::new();
+    let signers = ["gateway", "location"].map(|name| {
+        let (private, public) = generate_ed25519().unwrap();
+        keys = std::mem::take(&mut keys).with_ed25519(name, &public).unwrap();
+        (name, Signer::<Service>::ed25519(&private, name).unwrap())
+    });
+    state.service_verifier = Arc::new(keys);
+    let app = app(&state);
+    let service = |name: &str| {
+        let (_, signer) = signers.iter().find(|(own, _)| *own == name).unwrap();
+        signer.issue(&ServiceClaims::new(name, Duration::from_secs(60))).unwrap()
+    };
+    let as_service = |name: &str| Some(("x-service-token", service(name)));
+    let refused = (StatusCode::FORBIDDEN, r#"{"code":"CALLER_NOT_ALLOWED"}"#.to_string());
+
+    assert_eq!(call(&app, "/gateway-only", as_service("gateway")).await, (StatusCode::OK, "gateway".into()));
+    assert_eq!(call(&app, "/gateway-only", as_service("location")).await, refused);
+    assert_eq!(call(&app, "/gateway-only", None).await.0, StatusCode::UNAUTHORIZED);
+
+    // The caller is checked first, and the gateway's token alone gives no identity.
+    assert_eq!(call(&app, "/from-gateway", as_service("location")).await, refused);
+    assert_eq!(
+        call(&app, "/from-gateway", as_service("gateway")).await,
+        (StatusCode::UNAUTHORIZED, r#"{"code":"NO_ASSERTION"}"#.into())
+    );
+    let both = Request::builder()
+        .uri("/from-gateway")
+        .header("x-service-token", service("gateway"))
+        .header("x-hmmly-assertion", assertion(&state, "u1", "user", 1, "users"))
+        .body(Body::empty())
+        .unwrap();
+    assert_eq!(app.clone().oneshot(both).await.unwrap().status(), StatusCode::OK);
 }

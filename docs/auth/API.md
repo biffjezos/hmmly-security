@@ -124,12 +124,13 @@ let session = authenticate_session::<Mine, Any>(&user_verifier, &versions, token
 
 ## axum (`hmmly-auth-axum`)
 
-State must provide, via `FromRef`, only verify-only keys: `Arc<Verifier<User>>` and `Arc<Mine::Versions>` for `Auth`; `Arc<Verifier<Service>>` for `ServiceAuth`; `Arc<AssertionVerifier>` for `Asserted`.
+State must provide, via `FromRef`, only verify-only keys: `Arc<Verifier<User>>` and `Arc<Mine::Versions>` for `Auth`; `Arc<Verifier<Service>>` for `ServiceAuth` and `CalledBy`; `Arc<AssertionVerifier>` for `Asserted`.
 
 ```rust
 async fn me(Auth { claims, .. }: Auth<Mine, Any>) -> String { claims.sub }                  // `Authorization: Bearer`, revocation checked, locked sessions refused
 async fn unlock(m: MaybeLocked<Mine, Any>) -> String { format!("{} {}", m.claims.sub, m.is_locked()) }   // same checks, but a locked session passes
 async fn internal(ServiceAuth(service): ServiceAuth) -> String { service.sub }              // header `x-service-token`
+async fn gateway_only(_: CalledBy<Gateway>, a: Asserted<Mine, Any>) {}  // only the service `Gateway::NAME` may call
 async fn behind_gateway(Asserted { claims, .. }: Asserted<Mine, Any>) -> String { claims.sub }   // header `x-hmmly-assertion`, no revocation lookup
 ```
 Rejections are `Rejection(Error)`: status from `Error::status()`, body `{ "code": "<CODE>" }`. Map `rejection.0` yourself for custom messages.

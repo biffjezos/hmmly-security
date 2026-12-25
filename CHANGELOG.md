@@ -4,6 +4,8 @@ One release train for all crates. Per-crate history before the merge: `docs/auth
 `docs/keys/CHANGELOG.md` (last 0.5.1), `docs/verification/CHANGELOG.md` (last 0.1.2).
 
 ## Unreleased (0.7.0)
+- hmmly-auth-axum: `CalledBy<C: ServiceName>`, a service token of one named service and no other, moved from bbn's auth
+  adapter (owner's decision). With `Asserted` after it, it replaces bbn's `GatewayService` and `FromGateway` checks.
 - hmmly-auth-core: one-time tickets (`Tickets`, `TicketStore`, `is_ticket`, `conformance::tickets` behind the
   `conformance` feature), moved from bbn's
   auth adapter (owner's decision). Lifetime, cap and the stored value are the application's.

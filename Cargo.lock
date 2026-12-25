@@ -870,6 +870,7 @@ name = "hmmly-auth-core"
 version = "0.7.0"
 dependencies = [
  "base64",
+ "hmmly-auth-core",
  "jsonwebtoken",
  "ring",
  "serde",

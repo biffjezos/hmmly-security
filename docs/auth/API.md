@@ -134,6 +134,25 @@ async fn behind_gateway(Asserted { claims, .. }: Asserted<Mine, Any>) -> String 
 ```
 Rejections are `Rejection(Error)`: status from `Error::status()`, body `{ "code": "<CODE>" }`. Map `rejection.0` yourself for custom messages.
 
+## One-time tickets (`hmmly-auth-core`)
+A short-lived, single-use secret that stands for a session, e.g. to open a WebSocket: send it as the first frame,
+never in a URL. Only its SHA-256 reaches the store.
+
+```rust
+pub trait TicketStore {                       // implement it on your database
+    async fn put(&self, hash: &str, owner: &str, value: Vec<u8>, ttl: Duration) -> Result<(), Error>;
+    async fn take(&self, hash: &str) -> Result<Option<Vec<u8>>, Error>; // atomic delete-and-return, expiry in the query
+    async fn live(&self, owner: &str) -> Result<u64, Error>;           // unexpired and not yet taken
+}
+let tickets = Tickets::new(store, Duration::from_secs(30), 3);
+tickets.issue(owner, value).await?;           // Error::RateLimited once `owner` holds 3
+tickets.redeem(&ticket).await?;               // Option<Vec<u8>>: None if wrong, expired or used
+is_ticket(text);                              // shape only
+conformance::tickets(&store).await;           // in your tests, feature `conformance`
+```
+The cap is checked before the insert, not atomically with it: parallel requests can pass it by a few, for one ttl.
+The value is yours; what a redeemed session may still do is your decision, so check the session again.
+
 ## Web session protection (`hmmly-auth-axum`)
 For pages that hold their session in a cookie. No response bodies: answer a refusal yourself.
 

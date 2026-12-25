@@ -6,6 +6,10 @@ edition.workspace      = true
 rust-version.workspace = true
 publish.workspace      = true
 
+[features]
+# Behaviour checks every TicketStore implementation must pass.
+conformance = []
+
 [dependencies]
 serde.workspace        = true
 serde_json.workspace   = true
@@ -17,6 +21,7 @@ subtle.workspace       = true
 tokio.workspace        = true
 jsonwebtoken.workspace = true
 base64.workspace       = true
+hmmly-auth-core        = { path = ".", features = ["conformance"] }
 
 [lints]
 workspace = true

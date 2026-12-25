@@ -112,8 +112,13 @@ impl<E: Clone> Claims<E> {
 pub fn new_jti() -> Result<String, Error> {
     let mut bytes = [0u8; 16];
     SystemRandom::new().fill(&mut bytes).map_err(Error::internal)?;
+    Ok(hex(&bytes))
+}
+
+/// Lowercase hex.
+pub(crate) fn hex(bytes: &[u8]) -> String {
     let digit = |nibble: u8| char::from(b"0123456789abcdef"[usize::from(nibble)]);
-    Ok(bytes.iter().flat_map(|b| [digit(b >> 4), digit(b & 15)]).collect())
+    bytes.iter().flat_map(|b| [digit(b >> 4), digit(b & 15)]).collect()
 }
 
 /// Whether `jti` is a well-formed token id: 32 to 64 lowercase hex characters (at least 128 bits).

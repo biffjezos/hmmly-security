@@ -23,7 +23,7 @@ pub use policy::{
     authorize, consume_attestation,
 };
 pub use signer::{Signer, generate_ed25519};
-pub use throttle::{Decision, Limit, Limits, Throttle, TrustedProxies};
+pub use throttle::{Decision, Limit, Limits, Throttle, TrustedProxies, ip_key};
 pub use verifier::{Verifier, Verify};
 
 /// Signs identity assertions (held by the gateway only).

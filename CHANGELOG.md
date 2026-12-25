@@ -12,6 +12,10 @@ One release train for all crates. Per-crate history before the merge: `docs/auth
   `hmmly-auth-axum` needs `Arc<Verifier<User>>` / `Arc<Verifier<Service>>` as before. Migration: `Signer::<K>::ed25519(&pkcs8, "kid")`
   and `Verifier::<K>::new().with_ed25519("kid", &public)` (`generate_ed25519()` makes a pair; `signer.verifier()` gives the
   matching verifier). The `bearer` helper is unchanged. Checked by the gate: no consumer on its default branch calls the removed items.
+- hmmly-auth-core: `ip_key` (the client-address key, IPv6 by /64) is public, so an application can limit failed attempts per
+  client address with `Throttle::check_account`/`record_failure`/`record_success` without copying the grouping.
+- CI: `.github/workflows/ci.yml` is now in the repository (moved from `ci/workflows/`); the Miri job is switched off with `if: false`
+  until fahrstuhlmusik works (owner's decision).
 - The three repositories are merged into this workspace with their history. Apart from the two breaking changes above no crate API changed.
 - All crates share one version, one MSRV (1.91; was 1.87 keys, 1.88 auth, 1.91 verification), one lint table, one lockfile.
 - `hmmly-verification-core` takes `hmmly-keys-core` and `hmmly-auth-core` from the workspace, not from git tags.

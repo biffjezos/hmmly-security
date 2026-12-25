@@ -158,8 +158,11 @@ fn account_key(account: &str) -> String {
     format!("acct:{account}")
 }
 
-/// IPv4 addresses as they are; IPv6 addresses by their /64, since one subscriber controls a whole /64.
-fn ip_key(ip: IpAddr) -> String {
+/// The key of a client address: IPv4 addresses as they are, IPv6 addresses by their /64 (one subscriber controls a whole
+/// /64). `admit` uses it, and an application can pass it to [`Throttle::check_account`], [`Throttle::record_failure`] and
+/// [`Throttle::record_success`] to limit failed attempts per client address instead of copying the grouping.
+#[must_use]
+pub fn ip_key(ip: IpAddr) -> String {
     match ip {
         IpAddr::V4(v4) => format!("ip:{v4}"),
         IpAddr::V6(v6) => {

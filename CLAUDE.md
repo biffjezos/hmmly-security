@@ -37,13 +37,13 @@ License: the owner decided the crates carry none and none is added.
 - Fail closed. Smaller attack surface wins when two designs compete.
 - A new crate or public item counts as done only when a real consumer uses it (consolidation plan, section 5).
 - Every `SessionStore`/`AttemptStore`/`HeadshotStore` implementation must pass its `conformance` checks.
-- wasm builds go through `scripts/build-wasm.sh <crate>`; watch the size budgets in `ci/workflows/ci.yml`.
+- wasm builds go through `scripts/build-wasm.sh <crate>`; watch the size budgets in `.github/workflows/ci.yml`.
 
 ## Before every commit
 `cargo fmt --all --check`, `cargo build --workspace --locked`, `cargo clippy --workspace --all-targets --all-features --locked -- -D warnings`,
 `cargo test --workspace --all-features --locked`, `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --all-features --locked`.
 Before a release also: `cargo deny --locked check`, `cargo audit`, `cargo +1.91.0 check --workspace --locked --all-targets`,
-`MIRIFLAGS=-Zmiri-disable-isolation cargo +nightly-2026-12-16 miri test -p hmmly-keys-core --features deterministic --lib --test vectors`, `scripts/test-wasm.sh <crate>` and `scripts/release-assets.sh <crate>` for both wasm crates.
+Miri is off until fahrstuhlmusik works (owner's decision; the CI job has `if: false`), `scripts/test-wasm.sh <crate>` and `scripts/release-assets.sh <crate>` for both wasm crates.
 
 ## Releases
 - One workspace version, one tag `vX.Y.Z` for everything. Pre-1.0 a breaking change bumps the minor version. A tag never
@@ -51,9 +51,9 @@ Before a release also: `cargo deny --locked check`, `cargo audit`, `cargo +1.91.
 - Pre-merge tags of the source repositories are kept with the prefix `hmmly-auth-`, `hmmly-keys-`, `hmmly-verification-`.
 - Consumers pin a tag (`git = ".../hmmly-security", tag = "vX.Y.Z"`), never a branch. A wasm release publishes
   `SHA256SUMS`, `SRI`, `BUILD-INFO` per browser crate; consumers rebuild and compare.
-- The bot cannot push `.github/workflows` or tags: the owner copies `ci/workflows/ci.yml` and `ci/workflows/release.yml` to exactly
-  `.github/workflows/ci.yml` and `.github/workflows/release.yml` (the docs' `gh attestation verify --signer-workflow` value names that
-  path) and creates the tags in the web UI.
+- `.github/workflows/ci.yml` is the CI. `ci/workflows/release.yml` is the release workflow: the owner copies it to exactly
+  `.github/workflows/release.yml` (the docs' `gh attestation verify --signer-workflow` value names that path) and creates the
+  tags in the web UI.
 - Public repo: never put secrets, peppers, real emails or user data in code, tests, issues or commits.
 
 ## Team protocol

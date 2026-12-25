@@ -1,5 +1,5 @@
 # Checks on every push to main and every pull request; also runnable by hand (Actions -> ci -> "Run workflow").
-# Enable by copying to .github/workflows/ci.yml. Needs no secrets and only GitHub-provided actions.
+# Needs no secrets and only GitHub-provided actions.
 name: ci
 on:
   push:
@@ -101,7 +101,9 @@ jobs:
   # tests/vectors.rs (about 2 minutes). It does NOT run tests/wrap_vectors.rs (Argon2id at 128 MiB) and tests/seal_vectors.rs
   # (many P-256 operations; did not finish in 25 minutes). Those two run in the normal test job.
   # The nightly is pinned by date so a Miri change cannot turn the build red unannounced.
+  # OFF until fahrstuhlmusik works (owner's decision, 2026-12-23); remove the `if` line to switch it on again.
   miri:
+    if: false
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

@@ -9,6 +9,7 @@ mod header;
 mod kind;
 mod policy;
 mod signer;
+mod slots;
 mod static_token;
 mod throttle;
 mod ticket;
@@ -27,6 +28,7 @@ pub use policy::{
     authorize, consume_attestation,
 };
 pub use signer::{Signer, generate_ed25519};
+pub use slots::{Slot, SlotRefused, SlotRequest, SlotStore, open_slot};
 pub use static_token::{MAX_STATIC_TOKEN_BYTES, MIN_STATIC_TOKEN_CHARS, StaticToken};
 pub use throttle::{Decision, Limit, Limits, Throttle, TrustedProxies, ip_key};
 pub use ticket::{TicketStore, Tickets, is_ticket};

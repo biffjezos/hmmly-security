@@ -4,6 +4,9 @@ One release train for all crates. Per-crate history before the merge: `docs/auth
 `docs/keys/CHANGELOG.md` (last 0.5.1), `docs/verification/CHANGELOG.md` (last 0.1.2).
 
 ## Unreleased (0.7.0)
+- hmmly-auth-core: the session limit (`open_slot`, `SlotStore`, `Slot`, `SlotRequest`, `SlotRefused`,
+  `conformance::slots`), moved from bbn's auth adapter (owner's decision). Storage, the limit's number and further
+  reasons for a slot to be dead are the application's.
 - hmmly-auth-axum: `SecurityHeaders`, `CspMode`, `CspViolation` (security headers, Content-Security-Policy and its
   reports), moved from bbn's server (owner's decision). Extra sources, the permissions policy and the report route are
   the application's; new dependency of the crate: `serde_json` (already in the workspace).

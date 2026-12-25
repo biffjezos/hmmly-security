@@ -154,6 +154,23 @@ conformance::tickets(&store).await;           // in your tests, feature `conform
 The cap is checked before the insert, not atomically with it: parallel requests can pass it by a few, for one ttl.
 The value is yours; what a redeemed session may still do is your decision, so check the session again.
 
+## Session limit (`hmmly-auth-core`)
+At most `max` live sessions per account. At the limit a new login revokes every session of the account, then takes a slot.
+
+```rust
+pub trait SlotStore {                                   // implement it on your database
+    type Tag;                                           // your data on a slot, e.g. the channel
+    async fn load(&self, account) -> Result<Vec<Slot<Tag>>, Error>;
+    async fn revoked_among(&self, jtis) -> Result<HashSet<String>, Error>;
+    async fn claim(&self, account, &Slot<Tag>, replaces: Option<&str>) -> Result<bool, Error>; // atomic per (account, k)
+    async fn revoke_all(&self, jtis) -> Result<(), Error>;
+}
+open_slot(&store, &SlotRequest { account, max, tag, jti, tv, iat, now, pending }, |slot| /* also dead? */ false)
+    .await?;                                            // SlotRefused::{Limit, Store, Busy}
+conformance::slots(&store, tag).await;                  // in your tests, feature `conformance`
+```
+The slot is pending: sign the token with `jti`, then extend the slot to the token's expiry; release it if signing fails.
+
 ## Web session protection (`hmmly-auth-axum`)
 For pages that hold their session in a cookie. No response bodies: answer a refusal yourself.
 

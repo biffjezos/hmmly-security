@@ -27,6 +27,9 @@ use hmmly_auth_core::{
 };
 use serde::Serialize;
 
+mod web;
+pub use web::{SessionCookie, csrf_ok, from_website, origin_matches_host, websocket_from_website};
+
 /// Header that carries a service token.
 pub const SERVICE_TOKEN_HEADER: HeaderName = HeaderName::from_static("x-service-token");
 

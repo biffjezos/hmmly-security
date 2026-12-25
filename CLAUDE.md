@@ -10,7 +10,7 @@ depend on released tags, never on path copies. The current consolidation plan li
 |---|---|
 | `hmmly-auth-core` | claims, keys, signer/verifier, service tokens, assertions, policy, revocation, throttle, static server token. No HTTP, no OPAQUE. |
 | `hmmly-auth-opaque` | OPAQUE cipher suite, wire format, client; with `server` also identifiers, flows, stores. |
-| `hmmly-auth-axum` | axum extractors only. |
+| `hmmly-auth-axum` | axum extractors and web session protection (CSRF, same-origin, session cookie). |
 | `hmmly-auth-wasm` | browser OPAQUE client (cdylib). |
 | `hmmly-keys-core` | fingerprints, key pins, password-wrapped key (B1), sealed box (HPKE P-256). |
 | `hmmly-keys-wasm` | browser client for keys (cdylib). |

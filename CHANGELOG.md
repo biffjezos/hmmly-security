@@ -4,6 +4,8 @@ One release train for all crates. Per-crate history before the merge: `docs/auth
 `docs/keys/CHANGELOG.md` (last 0.5.1), `docs/verification/CHANGELOG.md` (last 0.1.2).
 
 ## Unreleased (0.7.0)
+- hmmly-auth-axum: `csrf_ok`, `from_website`, `websocket_from_website`, `origin_matches_host` and `SessionCookie`, moved
+  from bbn's server (owner's decision). The `X-Requested-With` value and the cookie name are the application's.
 - hmmly-auth-core: `StaticToken` (with `MIN_STATIC_TOKEN_CHARS`, `MAX_STATIC_TOKEN_BYTES`), the static server token check,
   moved from fahrstuhlmusik's `ApiToken` (owner's decision). The list of published values is passed in by the application.
   New direct dependency `subtle` (already in the lock file).

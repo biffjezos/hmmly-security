@@ -134,6 +134,18 @@ async fn behind_gateway(Asserted { claims, .. }: Asserted<Mine, Any>) -> String 
 ```
 Rejections are `Rejection(Error)`: status from `Error::status()`, body `{ "code": "<CODE>" }`. Map `rejection.0` yourself for custom messages.
 
+## Web session protection (`hmmly-auth-axum`)
+For pages that hold their session in a cookie. No response bodies: answer a refusal yourself.
+
+```rust
+pub fn csrf_ok(method: &Method, headers: &HeaderMap, requested_with: &str) -> bool; // check on every request
+pub fn from_website(headers: &HeaderMap) -> bool;            // Sec-Fetch-Site, else Origin, else Referer
+pub fn websocket_from_website(headers: &HeaderMap) -> bool;  // Origin required and must be this host
+pub fn origin_matches_host(headers: &HeaderMap) -> bool;     // absent Origin passes
+pub struct SessionCookie(pub &'static str);                  // .set(token), .clear(), .read(&headers)
+```
+The cookie is `HttpOnly; Secure; SameSite=Strict; Path=/`. Never allow a CORS preflight for `X-Requested-With`.
+
 ## OPAQUE server (`hmmly-auth-opaque`)
 
 ```rust

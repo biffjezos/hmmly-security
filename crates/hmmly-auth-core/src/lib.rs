@@ -2,6 +2,8 @@
 
 mod attempts;
 mod claims;
+#[cfg(feature = "conformance")]
+pub mod conformance;
 mod error;
 mod header;
 mod kind;
@@ -27,7 +29,7 @@ pub use policy::{
 pub use signer::{Signer, generate_ed25519};
 pub use static_token::{MAX_STATIC_TOKEN_BYTES, MIN_STATIC_TOKEN_CHARS, StaticToken};
 pub use throttle::{Decision, Limit, Limits, Throttle, TrustedProxies, ip_key};
-pub use ticket::{TicketStore, Tickets, is_ticket, ticket_conformance};
+pub use ticket::{TicketStore, Tickets, is_ticket};
 pub use verifier::{Verifier, Verify};
 
 /// Signs identity assertions (held by the gateway only).

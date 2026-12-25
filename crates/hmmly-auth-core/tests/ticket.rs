@@ -6,7 +6,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use hmmly_auth_core::{Error, TicketStore, Tickets, is_ticket, lock, ticket_conformance};
+use hmmly_auth_core::{Error, TicketStore, Tickets, conformance, is_ticket, lock};
 
 type Row = (String, Vec<u8>, Instant);
 
@@ -33,7 +33,7 @@ const TTL: Duration = Duration::from_secs(30);
 
 #[tokio::test]
 async fn a_store_that_takes_atomically_conforms() {
-    ticket_conformance(&&Memory::default()).await;
+    conformance::tickets(&&Memory::default()).await;
 }
 
 #[tokio::test]

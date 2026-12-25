@@ -148,7 +148,7 @@ let tickets = Tickets::new(store, Duration::from_secs(30), 3);
 tickets.issue(owner, value).await?;           // Error::RateLimited once `owner` holds 3
 tickets.redeem(&ticket).await?;               // Option<Vec<u8>>: None if wrong, expired or used
 is_ticket(text);                              // shape only
-ticket_conformance(&store).await;             // in your tests
+conformance::tickets(&store).await;           // in your tests, feature `conformance`
 ```
 The cap is checked before the insert, not atomically with it: parallel requests can pass it by a few, for one ttl.
 The value is yours; what a redeemed session may still do is your decision, so check the session again.

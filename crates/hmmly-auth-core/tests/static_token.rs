@@ -34,12 +34,7 @@ fn only_the_exact_token_matches() {
     let secret = value();
     let token = StaticToken::new(Some(secret.clone()), &[]).unwrap();
     assert!(token.matches(&secret));
-    assert!(token.matches_header(&format!("Bearer {secret}")));
     for refused in [String::new(), secret[1..].to_owned(), format!("{secret}x")] {
         assert!(!token.matches(&refused));
-        assert!(!token.matches_header(&format!("Bearer {refused}")));
-    }
-    for header in [secret.clone(), format!("bearer {secret}"), format!("Bearer  {secret}"), format!("Basic {secret}")] {
-        assert!(!token.matches_header(&header));
     }
 }

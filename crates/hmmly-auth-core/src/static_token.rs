@@ -35,10 +35,4 @@ impl StaticToken {
     pub fn matches(&self, presented: &str) -> bool {
         presented.as_bytes().ct_eq(self.0.as_bytes()).into()
     }
-
-    /// Whether the value of an `Authorization` header is `Bearer ` and the token: exactly that scheme and one space.
-    #[must_use]
-    pub fn matches_header(&self, authorization: &str) -> bool {
-        authorization.strip_prefix("Bearer ").is_some_and(|presented| self.matches(presented))
-    }
 }

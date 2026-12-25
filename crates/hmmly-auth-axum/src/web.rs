@@ -4,7 +4,7 @@
 //! The host is compared with `Host` and, behind a proxy, `X-Forwarded-Host`. A browser cannot be made to send either
 //! by another site; a script can send anything, so [`from_website`] keeps out casual use, not a determined imitator.
 
-use axum::http::{HeaderMap, Method, header};
+use axum::http::{HeaderMap, Method};
 
 fn text<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
     headers.get(name).and_then(|value| value.to_str().ok())
@@ -59,7 +59,7 @@ pub fn from_website(headers: &HeaderMap) -> bool {
 /// WebSocket handshakes: browsers always send `Origin`, and it must be this site.
 #[must_use]
 pub fn websocket_from_website(headers: &HeaderMap) -> bool {
-    headers.contains_key(header::ORIGIN) && origin_matches_host(headers)
+    text(headers, "origin").is_some() && origin_matches_host(headers)
 }
 
 /// The session cookie: `HttpOnly`, `Secure`, `SameSite=Strict`, `Path=/`. The name is the application's.

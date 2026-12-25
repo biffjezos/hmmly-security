@@ -42,6 +42,7 @@ fn only_the_websites_own_pages_count_as_the_website() {
     assert!(!from(&[("sec-fetch-site", "cross-site"), ("origin", "https://a.example")]));
     assert!(from(&[("origin", "https://a.example")]));
     assert!(!from(&[("origin", "https://evil.example")]));
+    assert!(!from(&[("origin", "null")]));
     assert!(from(&[("referer", "https://a.example/page/")]));
     assert!(!from(&[("referer", "https://evil.example/a.example")]));
     assert!(!from(&[]));
@@ -52,6 +53,9 @@ fn websocket_handshakes_need_an_origin_that_is_this_site() {
     assert!(websocket_from_website(&headers(&[HOST, ("origin", "https://a.example")])));
     assert!(!websocket_from_website(&headers(&[HOST])));
     assert!(!websocket_from_website(&headers(&[HOST, ("origin", "https://evil.example")])));
+    let mut not_text = headers(&[HOST]);
+    not_text.insert("origin", HeaderValue::from_bytes(b"https://\xffa.example").unwrap());
+    assert!(!websocket_from_website(&not_text));
 }
 
 #[test]

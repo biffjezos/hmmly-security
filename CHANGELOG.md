@@ -4,6 +4,9 @@ One release train for all crates. Per-crate history before the merge: `docs/auth
 `docs/keys/CHANGELOG.md` (last 0.5.1), `docs/verification/CHANGELOG.md` (last 0.1.2).
 
 ## Unreleased (0.7.0)
+- hmmly-auth-core: `StaticToken` (with `MIN_STATIC_TOKEN_CHARS`, `MAX_STATIC_TOKEN_BYTES`), the static server token check,
+  moved from fahrstuhlmusik's `ApiToken` (owner's decision). The list of published values is passed in by the application.
+  New direct dependency `subtle` (already in the lock file).
 - BREAKING (hmmly-auth-core), owner's rule "no legacy code, no backwards compatibility": removed `Verifier::accept_unscoped_until`, the `unscoped_until` setting and `Kind::ALLOW_UNSCOPED`, with their tests (`tokens_in_the_previous_system_shape_still_verify`, the window cases of the issuer/audience and assertion tests) and the statements that old-system tokens and records keep verifying. A verifier that expects an issuer or audience accepts no token without it. Token and record formats are unchanged. No consuming app called `accept_unscoped_until` (checked by the gate).
 - BREAKING (hmmly-auth-core), owner's decision, no shim and no fallback: HS256 and every shared-secret path are removed.
   Gone: `Signer::hs256`, `Verifier::with_hs256`, `Keys`, `UserKeys`, `ServiceKeys` (and `Keys::hs256`), the `SharedSecret`
